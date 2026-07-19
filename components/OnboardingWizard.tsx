@@ -517,7 +517,7 @@ export default function OnboardingWizard() {
                   onClick={() => setShowAdvanced(!showAdvanced)}
                 >
                   <div
-                    className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform"
+                    className="absolute top-0.5 w-4 h-4 rounded-full bg-[#fff] shadow transition-transform"
                     style={{ left: showAdvanced ? 18 : 2 }}
                   />
                 </div>

@@ -35,7 +35,7 @@ export default function GuidePage() {
               })}
             </li>
             <li>{t.rich('step1List2', { strong: (chunks) => <strong>{chunks}</strong> })}</li>
-            <li>{t.rich('step1List3', { strong: (chunks) => <strong>{chunks}</strong>, code: (chunks) => <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
+            <li>{t.rich('step1List3', { strong: (chunks) => <strong>{chunks}</strong>, code: (chunks) => <code className="rounded bg-ink-mid px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
             <li>{t.rich('step1List4', { strong: (chunks) => <strong>{chunks}</strong> })}</li>
             <li>{t('step1List5')}</li>
           </ol>
@@ -50,7 +50,7 @@ export default function GuidePage() {
           </p>
           <ul className="list-inside list-disc space-y-2 text-sm" style={{ color: 'var(--text-primary)' }}>
             <li>{t.rich('step2List1', { strong: (chunks) => <strong>{chunks}</strong> })}</li>
-            <li>{t.rich('step2List2', { code: (chunks) => <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
+            <li>{t.rich('step2List2', { code: (chunks) => <code className="rounded bg-ink-mid px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
             <li>{t.rich('step2List3', { strong: (chunks) => <strong>{chunks}</strong> })}</li>
             <li>{t('step2List4')}</li>
           </ul>
@@ -101,8 +101,8 @@ export default function GuidePage() {
               {t('step7OAuthDesc')}
             </p>
             <ol className="list-inside list-decimal space-y-1 text-xs" style={{ color: 'var(--text-primary)' }}>
-              <li>{t.rich('step7OAuthList1', { code: (chunks) => <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
-              <li>{t.rich('step7OAuthList2', { code: (chunks) => <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
+              <li>{t.rich('step7OAuthList1', { code: (chunks) => <code className="rounded bg-ink-mid px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
+              <li>{t.rich('step7OAuthList2', { code: (chunks) => <code className="rounded bg-ink-mid px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
               <li>{t('step7OAuthList3')}</li>
             </ol>
             <p className="mt-2 text-xs leading-relaxed text-amber" style={{ color: 'var(--amber)' }}>
@@ -125,7 +125,7 @@ export default function GuidePage() {
                   ),
                 })}
               </li>
-              <li>{t.rich('step7PatList2', { code: (chunks) => <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
+              <li>{t.rich('step7PatList2', { code: (chunks) => <code className="rounded bg-ink-mid px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
               <li>{t('step7PatList3')}</li>
             </ol>
           </div>
@@ -155,9 +155,9 @@ export default function GuidePage() {
             {t('step9Description')}
           </p>
           <ul className="list-inside list-disc space-y-2 text-sm" style={{ color: 'var(--text-primary)' }}>
-            <li>{t.rich('step9List1', { strong: (chunks) => <strong>{chunks}</strong>, code: (chunks) => <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
+            <li>{t.rich('step9List1', { strong: (chunks) => <strong>{chunks}</strong>, code: (chunks) => <code className="rounded bg-ink-mid px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
             <li>{t.rich('step9List2', { strong: (chunks) => <strong>{chunks}</strong> })}</li>
-            <li>{t.rich('step9List3', { strong: (chunks) => <strong>{chunks}</strong>, code: (chunks) => <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
+            <li>{t.rich('step9List3', { strong: (chunks) => <strong>{chunks}</strong>, code: (chunks) => <code className="rounded bg-ink-mid px-1.5 py-0.5 font-mono text-xs text-cyan">{chunks}</code> })}</li>
             <li>{t.rich('step9List4', { strong: (chunks) => <strong>{chunks}</strong> })}</li>
           </ul>
         </section>

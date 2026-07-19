@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
+import DashboardRepoSelector from '@/components/DashboardRepoSelector';
 import GitHubOAuthButton from '@/components/GitHubOAuthButton';
 import { useTranslations, useLocale } from 'next-intl';
+import { useAppStore } from '@/lib/store';
 import { checkSession } from '@/lib/apiClient';
 import {
   fetchRepo,
@@ -160,7 +162,7 @@ function StatusBadge({ status, conclusion }: { status: string; conclusion?: stri
   const { bg, label } = getStatus(conclusion || status);
   return (
     <span
-      className="inline-flex shrink-0 items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white"
+      className="inline-flex shrink-0 items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#fff]"
       style={{ background: bg }}
     >
       {label}
@@ -184,7 +186,7 @@ function TaskRow({ task }: { task: TaskItem }) {
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <span
-          className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white"
+          className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#fff]"
           style={{ background: status.bg }}
         >
           {status.label}
@@ -247,13 +249,14 @@ export default function WorkflowsPage() {
   const [sessionChecked, setSessionChecked] = useState(false);
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [savedRepos, setSavedRepos] = useState<string[]>([]);
-  const [repo, setRepo] = useState('');
+  const selectedRepos = useAppStore((s) => s.selectedRepos);
+  const setSelectedRepos = useAppStore((s) => s.setSelectedRepos);
+  const repo = useMemo(() => Array.from(selectedRepos)[0] || '', [selectedRepos]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mainBranch, setMainBranch] = useState<string | null>(null);
   const [branchesData, setBranchesData] = useState<BranchData[]>([]);
   const [expandedBranches, setExpandedBranches] = useState<Set<string>>(new Set());
-  const hasAutoLoaded = useRef(false);
 
   const toggleBranch = useCallback((branch: string) => {
     setExpandedBranches((prev) => {
@@ -273,10 +276,14 @@ export default function WorkflowsPage() {
 
     const repos = loadJSON<string[]>('github-repos', []);
     setSavedRepos(repos);
-    const selected = loadJSON<string[]>('selected-repos', []);
-    const defaultRepo = selected[0] || repos[0] || '';
-    setRepo(defaultRepo);
   }, []);
+
+  // Auto-select the first saved repo if none is selected, matching dashboard behaviour.
+  useEffect(() => {
+    if (savedRepos.length > 0 && selectedRepos.size === 0) {
+      setSelectedRepos(new Set([savedRepos[0]]));
+    }
+  }, [savedRepos, selectedRepos, setSelectedRepos]);
 
   const load = useCallback(async () => {
     if (!repo) return;
@@ -305,6 +312,7 @@ export default function WorkflowsPage() {
 
       if (branchMap.size === 0) {
         setMainBranch(defaultBranch);
+        setExpandedBranches(new Set([defaultBranch]));
         setLoading(false);
         return;
       }
@@ -350,6 +358,7 @@ export default function WorkflowsPage() {
 
       setBranchesData(branchDataList);
       setMainBranch(defaultBranch);
+      setExpandedBranches(new Set([defaultBranch]));
     } catch (e: any) {
       setError(e.message || t('error', { message: 'Unknown error' }));
     } finally {
@@ -359,10 +368,7 @@ export default function WorkflowsPage() {
 
   useEffect(() => {
     if (!mounted || !sessionChecked || !currentUser || !repo) return;
-    if (!hasAutoLoaded.current) {
-      hasAutoLoaded.current = true;
-      load();
-    }
+    load();
   }, [mounted, sessionChecked, currentUser, repo, load]);
 
   const mainData = branchesData.find((b) => b.branch === mainBranch);
@@ -370,7 +376,7 @@ export default function WorkflowsPage() {
 
   if (!mounted || !sessionChecked) {
     return (
-      <Layout>
+      <Layout headerLabel={t('title')}>
         <div className="flex h-full items-center justify-center">
           <div className="text-muted">{t('loading')}</div>
         </div>
@@ -380,7 +386,7 @@ export default function WorkflowsPage() {
 
   if (!currentUser) {
     return (
-      <Layout>
+      <Layout headerLabel={t('title')}>
         <div className="px-6 py-8">
           <div className="mx-auto max-w-xl space-y-6 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full" style={{ background: 'rgba(245,158,11,0.1)' }}>
@@ -406,7 +412,7 @@ export default function WorkflowsPage() {
 
   if (savedRepos.length === 0) {
     return (
-      <Layout>
+      <Layout headerLabel={t('title')}>
         <div className="px-6 py-8">
           <div className="mx-auto max-w-xl space-y-6 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full" style={{ background: 'var(--cyan-dim)' }}>
@@ -426,77 +432,44 @@ export default function WorkflowsPage() {
   }
 
   return (
-    <Layout>
+    <Layout
+      headerLabel={t('title')}
+      headerRight={
+        <button
+          onClick={load}
+          disabled={loading || !repo}
+          className="rounded-lg px-4 py-2 text-sm font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          style={{ background: 'var(--cyan)', color: 'var(--ink)' }}
+        >
+          {t('refresh')}
+        </button>
+      }
+    >
       <div className="px-6 py-8">
-        <div className="mx-auto max-w-4xl space-y-6">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-cyan">{t('title')}</h1>
-            <p className="text-sm text-muted">{t('subtitle')}</p>
-          </div>
+        <div className="mx-auto max-w-[1400px] space-y-6">
+          {/* Repo selector — top left, no card */}
+          <DashboardRepoSelector savedRepos={savedRepos} />
 
-          {/* Controls */}
-          <section className="rounded-xl border border-border-faint bg-surface p-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex-1">
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">
-                  {t('repoLabel')}
-                </label>
-                <select
-                  value={repo}
-                  onChange={(e) => {
-                    setRepo(e.target.value);
-                    hasAutoLoaded.current = false;
-                  }}
-                  className="w-full rounded-lg border border-border-faint bg-ink-light px-3 py-2 text-sm text-text-primary outline-none focus:border-cyan focus:ring-1 focus:ring-cyan"
-                >
-                  {savedRepos.map((r) => (
-                    <option key={r} value={r}>{r}</option>
-                  ))}
-                </select>
-              </div>
-              <button
-                onClick={load}
-                disabled={loading || !repo}
-                className="rr-btn-primary shrink-0"
-                style={{
-                  opacity: loading || !repo ? 0.5 : 1,
-                  cursor: loading ? 'not-allowed' : 'pointer',
-                }}
-              >
-                {loading ? (
-                  <>
-                    <svg className="rr-spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                      <circle cx="12" cy="12" r="10" opacity="0.25" />
-                      <path d="M12 2a10 10 0 0 1 10 10" />
-                    </svg>
-                    {t('loading')}
-                  </>
-                ) : (
-                  t('loadWorkflows')
-                )}
-              </button>
-            </div>
-            {error && <p className="mt-3 text-xs text-red">{t('error', { message: error })}</p>}
-          </section>
+          {error && <p className="text-xs text-red">{t('error', { message: error })}</p>}
 
-          {/* Results */}
-          {loading && !mainBranch && (
-            <div className="rounded-xl border border-border-faint bg-surface p-8 text-center">
-              <svg className="rr-spinner mx-auto h-6 w-6 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                <circle cx="12" cy="12" r="10" opacity="0.25" />
-                <path d="M12 2a10 10 0 0 1 10 10" />
-              </svg>
-            </div>
-          )}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* Left column: main branch */}
+            <div className="space-y-6">
+              {loading && !mainBranch && (
+                <div className="rounded-xl border border-border-faint bg-surface p-8 text-center">
+                  <svg className="rr-spinner mx-auto h-6 w-6 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <circle cx="12" cy="12" r="10" opacity="0.25" />
+                    <path d="M12 2a10 10 0 0 1 10 10" />
+                  </svg>
+                </div>
+              )}
 
-          {!loading && branchesData.length === 0 && !error && (
-            <div className="rounded-xl border border-border-faint bg-surface p-8 text-center">
-              <p className="text-sm text-muted">{t('noWorkflowsOrChecks')}</p>
-            </div>
-          )}
+              {!loading && branchesData.length === 0 && !error && (
+                <div className="rounded-xl border border-border-faint bg-surface p-8 text-center">
+                  <p className="text-sm text-muted">{t('noWorkflowsOrChecks')}</p>
+                </div>
+              )}
 
-          {branchesData.length > 0 && (
-            <section className="space-y-6">
               {/* Main branch card */}
               {mainData && (
                 <MainBranchCard
@@ -506,10 +479,12 @@ export default function WorkflowsPage() {
                   locale={locale}
                 />
               )}
+            </div>
 
-              {/* Other branches */}
-              {otherBranches.length > 0 && (
-                <div className="space-y-3">
+            {/* Right column: other failing branches */}
+            <div className="space-y-3">
+              {!loading && otherBranches.length > 0 && (
+                <>
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                     {t('featureBranches', { count: otherBranches.length })}
                   </h3>
@@ -522,10 +497,10 @@ export default function WorkflowsPage() {
                       locale={locale}
                     />
                   ))}
-                </div>
+                </>
               )}
-            </section>
-          )}
+            </div>
+          </div>
         </div>
       </div>
     </Layout>
@@ -554,18 +529,18 @@ function MainBranchCard({
   return (
     <div className="rounded-xl border-2 border-cyan bg-surface" style={{ boxShadow: '0 0 0 1px rgba(0,0,0,0.02)' }}>
       <div
-        className="flex cursor-pointer items-center justify-between gap-4 px-5 pt-5 select-none"
+        className="flex cursor-pointer items-center justify-between gap-4 px-5 py-3 select-none"
         onClick={() => onToggle(data.branch)}
       >
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-cyan">
           <PinIcon />
-          {t('pinned')}
+          {t('main')}
         </div>
         <ChevronIcon open={expanded} />
       </div>
 
       <div
-        className="cursor-pointer px-5 pb-1 select-none"
+        className="cursor-pointer px-5 pb-4 select-none"
         onClick={() => onToggle(data.branch)}
       >
         <div className="flex items-start justify-between gap-4">

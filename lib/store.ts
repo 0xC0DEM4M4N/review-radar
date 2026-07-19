@@ -209,6 +209,19 @@ export const useAppStore = create<AppState>()(
         lastLoadedRepos: Array.from(state.lastLoadedRepos),
         repoColors: state.repoColors,
       }),
+      merge: (persisted, current) => {
+        const p = persisted as Record<string, unknown>;
+        return {
+          ...current,
+          ...p,
+          selectedRepos: new Set(
+            Array.isArray(p.selectedRepos) ? p.selectedRepos : current.selectedRepos
+          ),
+          lastLoadedRepos: new Set(
+            Array.isArray(p.lastLoadedRepos) ? p.lastLoadedRepos : current.lastLoadedRepos
+          ),
+        };
+      },
     }
   )
 );

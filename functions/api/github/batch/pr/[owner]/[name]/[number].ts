@@ -1,9 +1,6 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
-import { decrypt } from '../../../../../../lib/crypto';
-import { parseCookies } from '../../../../../../lib/cookie';
+import { requirePAT } from '../../../../../../lib/session';
 import { checkRateLimit } from '../../../../../../lib/rateLimit';
-
-const COOKIE_NAME = 'rr_session';
 
 async function fetchWithTimeout(url: string, opts: Record<string, any>, ms: number): Promise<Response | null> {
   const controller = new AbortController();
@@ -63,24 +60,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     });
   }
 
-  const cookies = parseCookies(context.request.headers.get('cookie'));
-  const session = cookies[COOKIE_NAME];
-  if (!session) {
-    return new Response(JSON.stringify({ error: 'No session' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  let pat: string;
-  try {
-    pat = await decrypt(session, secret);
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid session' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
+  const patResult = await requirePAT(context.request, secret);
+  if (patResult instanceof Response) return patResult;
+  const { pat } = patResult;
 
   const { owner, name, number } = context.params as { owner: string; name: string; number: string };
 
@@ -105,7 +87,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const ghHeaders: Record<string, string> = {
-    Authorization: `token ${pat}`,
+    Authorization: `Bearer ${pat}`,
     Accept: 'application/vnd.github.v3+json',
     'User-Agent': 'ReviewRadar',
   };

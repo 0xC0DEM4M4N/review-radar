@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Chart from 'chart.js/auto';
 import Layout from '@/components/Layout';
 import LoadingIllustration from '@/components/LoadingIllustration';
+import DashboardRepoSelector from '@/components/DashboardRepoSelector';
+import { useAppStore } from '@/lib/store';
 import { useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
 import GitHubOAuthButton from '@/components/GitHubOAuthButton';
@@ -106,7 +108,7 @@ function inRange(dateStr: string | null | undefined, range: { allTime: boolean; 
   return true;
 }
 
-async function fetchRepoPRsAll(repo: string): Promise<PRData[]> {
+async function fetchRepoPRsAll(repo: string): Promise<{ prs: PRData[]; error: string | null }> {
   const prs: PRData[] = [];
   for (let page = 1; page <= 10; page++) {
     try {
@@ -117,11 +119,12 @@ async function fetchRepoPRsAll(repo: string): Promise<PRData[]> {
       prs.push(...data);
       if (data.length < 100) break;
     } catch (e) {
-      console.warn('Repo fetch error', repo, (e as Error).message);
-      break;
+      const msg = (e as Error).message;
+      console.warn('Repo fetch error', repo, msg);
+      return { prs, error: msg };
     }
   }
-  return prs;
+  return { prs, error: null };
 }
 
 async function fetchReviews(pr: PRData): Promise<Review[]> {
@@ -205,11 +208,15 @@ export default function HistoricalDataPage() {
   const [noPat, setNoPat] = useState<boolean>(false);
   const [noRepos, setNoRepos] = useState<boolean>(false);
   const [noData, setNoData] = useState<boolean>(false);
+  const [savedRepos, setSavedRepos] = useState<string[]>([]);
+  const [repoLoadErrors, setRepoLoadErrors] = useState<string[]>([]);
 
   const params = useParams();
   const locale = (params?.locale as string) || 'en';
   const t = useTranslations('historical');
   const tc = useTranslations('common');
+  const selectedRepos = useAppStore((s) => s.selectedRepos);
+  const setSelectedRepos = useAppStore((s) => s.setSelectedRepos);
 
   const chartOverTimeRef = useRef<HTMLCanvasElement | null>(null);
   const chartOverTimeInstance = useRef<any>(null);
@@ -243,9 +250,41 @@ export default function HistoricalDataPage() {
       Chart.defaults.color = 'rgba(255,255,255,0.45)';
       Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
     }
-    Chart.defaults.font.family = "'Space Mono', monospace";
+    Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
     Chart.defaults.font.size = 11;
   }, [t]);
+
+  useEffect(() => {
+    setSavedRepos(getStoredRepos());
+  }, []);
+
+  useEffect(() => {
+    if (savedRepos.length === 1 && selectedRepos.size === 0) {
+      const onlyRepo = savedRepos[0];
+      setSelectedRepos(new Set([onlyRepo]));
+      localStorage.setItem('selected-repos', JSON.stringify([onlyRepo]));
+    }
+  }, [savedRepos, selectedRepos, setSelectedRepos]);
+
+  const initialSelectionRef = useRef(true);
+  useEffect(() => {
+    if (initialSelectionRef.current) {
+      initialSelectionRef.current = false;
+      return;
+    }
+    loadHistoricalData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRepos]);
+
+  const prevDatesRef = useRef({ dateFrom, dateTo, allTime });
+  useEffect(() => {
+    if (!hasData) return;
+    const prev = prevDatesRef.current;
+    if (prev.dateFrom === dateFrom && prev.dateTo === dateTo && prev.allTime === allTime) return;
+    prevDatesRef.current = { dateFrom, dateTo, allTime };
+    loadHistoricalData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateFrom, dateTo, allTime, hasData]);
 
   const getStoredRepos = useCallback((): string[] => {
     try {
@@ -300,7 +339,7 @@ export default function HistoricalDataPage() {
     const range = { allTime, start, end };
 
     const hasSession = await checkSession();
-    if (!hasSession) {
+    if (!hasSession.active) {
       setLoading(false);
       setNoPat(true);
       setNoRepos(false);
@@ -328,13 +367,16 @@ export default function HistoricalDataPage() {
     try {
       setStatusMsg(t('fetchingPRs', { count: repos.length }));
       let allPRs: PRData[] = [];
+      const repoErrors: string[] = [];
       for (let i = 0; i < repos.length; i++) {
-        const repoPRs = await fetchRepoPRsAll(repos[i]);
-        allPRs.push(...repoPRs);
+        const result = await fetchRepoPRsAll(repos[i]);
+        allPRs.push(...result.prs);
+        if (result.error) repoErrors.push(`${repos[i]}: ${result.error}`);
         const pct = Math.round(((i + 1) / repos.length) * 10);
         setProgress(pct);
         updateEta(pct);
       }
+      setRepoLoadErrors(repoErrors);
 
       if (allPRs.length === 0) {
         setStatusMsg(t('noPRsFound'));
@@ -786,8 +828,8 @@ export default function HistoricalDataPage() {
           legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8, padding: 16 } },
           tooltip: {
             backgroundColor: 'rgba(0,0,0,0.85)',
-            titleFont: { family: "'Space Mono', monospace", size: 11 },
-            bodyFont: { family: "'Space Mono', monospace", size: 11 },
+            titleFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
+            bodyFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
             padding: 10,
             cornerRadius: 6,
           },
@@ -825,8 +867,8 @@ export default function HistoricalDataPage() {
           legend: { display: false },
           tooltip: {
             backgroundColor: 'rgba(0,0,0,0.85)',
-            titleFont: { family: "'Space Mono', monospace", size: 11 },
-            bodyFont: { family: "'Space Mono', monospace", size: 11 },
+            titleFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
+            bodyFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
             padding: 10,
             cornerRadius: 6,
           },
@@ -864,8 +906,8 @@ export default function HistoricalDataPage() {
           legend: { display: false },
           tooltip: {
             backgroundColor: 'rgba(0,0,0,0.85)',
-            titleFont: { family: "'Space Mono', monospace", size: 11 },
-            bodyFont: { family: "'Space Mono', monospace", size: 11 },
+            titleFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
+            bodyFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
             padding: 10,
             cornerRadius: 6,
           },
@@ -905,8 +947,8 @@ export default function HistoricalDataPage() {
           legend: { display: false },
           tooltip: {
             backgroundColor: 'rgba(0,0,0,0.85)',
-            titleFont: { family: "'Space Mono', monospace", size: 11 },
-            bodyFont: { family: "'Space Mono', monospace", size: 11 },
+            titleFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
+            bodyFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
             padding: 10,
             cornerRadius: 6,
           },
@@ -960,8 +1002,8 @@ export default function HistoricalDataPage() {
           legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8, padding: 16 } },
           tooltip: {
             backgroundColor: 'rgba(0,0,0,0.85)',
-            titleFont: { family: "'Space Mono', monospace", size: 11 },
-            bodyFont: { family: "'Space Mono', monospace", size: 11 },
+            titleFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
+            bodyFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
             padding: 10,
             cornerRadius: 6,
           },
@@ -1003,8 +1045,8 @@ export default function HistoricalDataPage() {
           legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8, padding: 12 } },
           tooltip: {
             backgroundColor: 'rgba(0,0,0,0.85)',
-            titleFont: { family: "'Space Mono', monospace", size: 11 },
-            bodyFont: { family: "'Space Mono', monospace", size: 11 },
+            titleFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
+            bodyFont: { family: "'Inter', system-ui, sans-serif", size: 11 },
             padding: 10,
             cornerRadius: 6,
           },
@@ -1023,84 +1065,83 @@ export default function HistoricalDataPage() {
   }, [destroyCharts]);
 
   return (
-    <Layout>
-      {/* Header */}
-      <div className="rr-header-row">
-        <div className="rr-radar-bg" style={{ background: 'var(--ink-light)' }}>
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" strokeWidth="1.5">
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h1 className="rr-header-title">{t('title')}</h1>
-          <p className="rr-header-sub">{subtitle}</p>
-        </div>
-        <div className="rr-header-actions">
-          <button onClick={loadHistoricalData} disabled={loading} className="rr-btn-primary">
-            {!loading ? (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3" />
-              </svg>
-            ) : (
-              <span className="loading" />
-            )}
+    <Layout
+      headerLabel={t('title')}
+      loading={loading}
+      progress={progress}
+      headerRight={
+        <div className="flex items-center gap-4">
+          {statusMsg && (
+            <span
+              className={`hidden max-w-[260px] truncate text-xs sm:inline ${isError ? 'text-red' : 'text-muted'}`}
+            >
+              {statusMsg}
+            </span>
+          )}
+          <button
+            onClick={loadHistoricalData}
+            disabled={loading}
+            className="rounded-lg px-4 py-2 text-sm font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ background: 'var(--cyan)', color: 'var(--ink)' }}
+          >
             {t('loadData')}
           </button>
         </div>
-      </div>
+      }
+    >
+      <div className="mx-auto max-w-[1400px] px-6 pt-5 pb-28">
+      {!noPat && !noRepos && (
+        <>
+          {/* Header */}
+          <div className="mb-5 flex flex-wrap items-center gap-4">
+            <DashboardRepoSelector savedRepos={savedRepos} />
+            <p className="text-sm text-muted">{subtitle}</p>
+          </div>
 
-      {/* Date Filter Bar */}
-      <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', marginBottom: '16px', flexWrap: 'wrap' }}>
-        <div>
-          <label style={{ display: 'block', fontFamily: "'Space Mono',monospace", fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', marginBottom: '6px' }}>
-            {t('from')}
-          </label>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            disabled={allTime}
-            className="rounded-lg border border-border-subtle bg-ink-light px-3 py-2 font-space-mono text-[13px] text-text-primary focus:border-cyan focus:outline-none"
-            style={{ colorScheme: 'dark' }}
-          />
-        </div>
-        <div>
-          <label style={{ display: 'block', fontFamily: "'Space Mono',monospace", fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', marginBottom: '6px' }}>
-            {t('to')}
-          </label>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            disabled={allTime}
-            className="rounded-lg border border-border-subtle bg-ink-light px-3 py-2 font-space-mono text-[13px] text-text-primary focus:border-cyan focus:outline-none"
-            style={{ colorScheme: 'dark' }}
-          />
-        </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--muted)', cursor: 'pointer', paddingBottom: '2px' }}>
-          <input type="checkbox" checked={allTime} onChange={(e) => setAllTime(e.target.checked)} className="accent-cyan" />
-          {t('allTime')}
-        </label>
-      </div>
+          {/* Date Filter Bar */}
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', marginBottom: '16px', flexWrap: 'wrap' }}>
+            <div>
+              <label style={{ display: 'block', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', marginBottom: '6px' }}>
+                {t('from')}
+              </label>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                disabled={allTime}
+                className="rounded-lg border border-border-subtle bg-ink-light px-3 py-2 text-[13px] text-text-primary focus:border-cyan focus:outline-none"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', marginBottom: '6px' }}>
+                {t('to')}
+              </label>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                disabled={allTime}
+                className="rounded-lg border border-border-subtle bg-ink-light px-3 py-2 text-[13px] text-text-primary focus:border-cyan focus:outline-none"
+              />
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--muted)', cursor: 'pointer', paddingBottom: '2px' }}>
+              <input type="checkbox" checked={allTime} onChange={(e) => setAllTime(e.target.checked)} className="accent-cyan" />
+              {t('allTime')}
+            </label>
+          </div>
 
-      {/* Status bar */}
-      {statusMsg && (
-        <div
-          style={{
-            display: 'block',
-            fontFamily: "'Space Mono',monospace",
-            fontSize: '12px',
-            color: isError ? 'var(--red)' : 'var(--muted)',
-            marginBottom: '12px',
-            padding: '8px 12px',
-            borderRadius: '6px',
-            background: 'rgba(255,255,255,0.03)',
-            border: '0.5px solid var(--border-faint)',
-          }}
-        >
-          {statusMsg}
-        </div>
+          {/* Repo load errors */}
+          {repoLoadErrors.length > 0 && (
+            <div className="mb-4 rounded-lg border border-red/30 bg-red/5 px-4 py-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-red">{t('repoErrors')}</p>
+              <ul className="space-y-1">
+                {repoLoadErrors.map((err, i) => (
+                  <li key={i} className="text-xs text-red/80">{err}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
       )}
 
       {/* No data / no PAT / no repos states */}
@@ -1112,7 +1153,7 @@ export default function HistoricalDataPage() {
               <polyline points="12 6 12 12 16 14" />
             </svg>
           </div>
-          <p style={{ fontFamily: "'Space Mono',monospace", fontSize: '14px', color: 'var(--text-primary)', marginBottom: '8px' }}>{t('noDataTitle')}</p>
+          <p style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '14px', color: 'var(--text-primary)', marginBottom: '8px' }}>{t('noDataTitle')}</p>
           <p style={{ fontSize: '13px', color: 'var(--muted)' }}>{t('noDataDescription')}</p>
         </div>
       )}
@@ -1126,7 +1167,7 @@ export default function HistoricalDataPage() {
               <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
           </div>
-          <p style={{ fontFamily: "'Space Mono',monospace", fontSize: '14px', color: 'var(--text-primary)', marginBottom: '8px' }}>{t('noPatTitle')}</p>
+          <p style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '14px', color: 'var(--text-primary)', marginBottom: '8px' }}>{t('noPatTitle')}</p>
           <p style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '20px' }}>{t('noPatDescription')}</p>
           <div className="flex flex-col items-center gap-3">
             <GitHubOAuthButton />
@@ -1144,7 +1185,7 @@ export default function HistoricalDataPage() {
               <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
             </svg>
           </div>
-          <p style={{ fontFamily: "'Space Mono',monospace", fontSize: '14px', color: 'var(--text-primary)', marginBottom: '8px' }}>{t('noReposTitle')}</p>
+          <p style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '14px', color: 'var(--text-primary)', marginBottom: '8px' }}>{t('noReposTitle')}</p>
           <p style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '20px' }}>{t('noReposDescription')}</p>
           <a href={`/${locale}/settings`} className="rr-btn-primary" style={{ textDecoration: 'none' }}>
             {t('addRepos')}
@@ -1159,19 +1200,19 @@ export default function HistoricalDataPage() {
           {/* Progress bar */}
           <div style={{ width: '280px', maxWidth: '100%', marginTop: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', color: 'var(--muted)' }}>{statusMsg}</span>
-              <span style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', color: 'var(--cyan)' }}>{progress}%</span>
+              <span style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', color: 'var(--muted)' }}>{statusMsg}</span>
+              <span style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', color: 'var(--cyan)' }}>{progress}%</span>
             </div>
             <div style={{ height: '4px', background: 'var(--border-faint)', borderRadius: '2px', overflow: 'hidden' }}>
               <div style={{ height: '100%', background: 'var(--cyan)', borderRadius: '2px', width: `${progress}%`, transition: 'width 0.2s ease' }} />
             </div>
             {etaText && (
-              <div style={{ textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '10px', color: 'var(--muted-dim)', marginTop: '6px' }}>
+              <div style={{ textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '10px', color: 'var(--muted-dim)', marginTop: '6px' }}>
                 {t('timeRemaining', { eta: etaText })}
               </div>
             )}
           </div>
-          <p style={{ fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--muted)', marginTop: '16px', letterSpacing: '0.05em', textAlign: 'center' }}>
+          <p style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--muted)', marginTop: '16px', letterSpacing: '0.05em', textAlign: 'center' }}>
             {t('fetchingHistorical')}
             <br />
             {t('fetchingHistoricalSub')}
@@ -1181,39 +1222,39 @@ export default function HistoricalDataPage() {
 
       {/* Main content */}
       {showGrid && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px', maxWidth: '1200px', margin: '0 auto' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
           {/* Overview Metrics */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('overview')}</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('opened')}</div>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '28px', fontWeight: 700, color: 'var(--cyan)' }}>{openedCount}</div>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('overview')}</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '10px', padding: '16px', textAlign: 'center', borderTop: '3px solid var(--cyan)' }}>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('opened')}</div>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '28px', fontWeight: 700, color: 'var(--cyan)' }}>{openedCount}</div>
             </div>
-            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('closed')}</div>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '28px', fontWeight: 700, color: 'var(--amber)' }}>{closedCount}</div>
+            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '10px', padding: '16px', textAlign: 'center', borderTop: '3px solid var(--amber)' }}>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('closed')}</div>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '28px', fontWeight: 700, color: 'var(--amber)' }}>{closedCount}</div>
             </div>
-            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('merged')}</div>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '28px', fontWeight: 700, color: 'var(--green)' }}>{mergedCount}</div>
+            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '10px', padding: '16px', textAlign: 'center', borderTop: '3px solid var(--green)' }}>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('merged')}</div>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '28px', fontWeight: 700, color: 'var(--green)' }}>{mergedCount}</div>
             </div>
-            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('reviews')}</div>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '28px', fontWeight: 700, color: 'var(--purple)' }}>{reviewsCount}</div>
+            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '10px', padding: '16px', textAlign: 'center', borderTop: '3px solid var(--purple)' }}>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('reviews')}</div>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '28px', fontWeight: 700, color: 'var(--purple)' }}>{reviewsCount}</div>
             </div>
           </div>
 
           {/* User Metrics */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('activityByPerson')}</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('activityByPerson')}</h3>
           <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', overflowX: 'auto' }}>
             <table className="w-full border-collapse text-[13px]">
               <thead className="border-b border-border-faint">
                 <tr>
-                  <th className="px-3 py-2 text-left font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('person')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('opened')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('closed')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('merged')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('reviews')}</th>
+                  <th className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('person')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('opened')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('closed')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('merged')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('reviews')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1226,11 +1267,11 @@ export default function HistoricalDataPage() {
                 ) : (
                   userStats.map(([name, stats]) => (
                     <tr key={name} style={{ borderBottom: '0.5px solid var(--border-faint)' }}>
-                      <td style={{ padding: '10px 12px', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--text-primary)' }}>{name}</td>
-                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--cyan)' }}>{stats.opened}</td>
-                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--amber)' }}>{stats.closed}</td>
-                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--green)' }}>{stats.merged}</td>
-                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--purple)' }}>{stats.reviews}</td>
+                      <td style={{ padding: '10px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--text-primary)' }}>{name}</td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--cyan)' }}>{stats.opened}</td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--amber)' }}>{stats.closed}</td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--green)' }}>{stats.merged}</td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--purple)' }}>{stats.reviews}</td>
                     </tr>
                   ))
                 )}
@@ -1239,7 +1280,7 @@ export default function HistoricalDataPage() {
           </div>
 
           {/* Chart: PRs Opened & Closed Over Time */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('prsOverTime')}</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('prsOverTime')}</h3>
           <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', height: '300px' }}>
             {openedOverTime.labels.length === 0 ? (
               <p style={{ textAlign: 'center', padding: '100px 0', fontSize: '12px', color: 'var(--muted-dim)' }}>{t('noPRsInPeriod')}</p>
@@ -1251,14 +1292,14 @@ export default function HistoricalDataPage() {
           {/* Charts: Duration & Approval */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
             <div>
-              <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('openDuration')}</h3>
+              <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('openDuration')}</h3>
               <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', height: '280px' }}>
                 {durationBuckets.labels.length === 0 || durationBuckets.values.every((v) => v === 0) ? (
                   <p style={{ textAlign: 'center', padding: '90px 0', fontSize: '12px', color: 'var(--muted-dim)' }}>{t('stillOpen')}</p>
                 ) : (
                   <>
                     <canvas ref={chartDurationRef} style={{ maxHeight: '220px' }} />
-                    <div style={{ textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '11px', color: 'var(--muted)', marginTop: '8px' }}>
+                    <div style={{ textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', color: 'var(--muted)', marginTop: '8px' }}>
                       {t('avgOpenDuration', { value: durationBuckets.avg })}
                     </div>
                   </>
@@ -1266,14 +1307,14 @@ export default function HistoricalDataPage() {
               </div>
             </div>
             <div>
-              <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('timeToApproval')}</h3>
+              <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('timeToApproval')}</h3>
               <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', height: '280px' }}>
                 {approvalBuckets.labels.length === 0 || approvalBuckets.values.every((v) => v === 0) ? (
                   <p style={{ textAlign: 'center', padding: '90px 0', fontSize: '12px', color: 'var(--muted-dim)' }}>{t('noApproval')}</p>
                 ) : (
                   <>
                     <canvas ref={chartApprovalRef} style={{ maxHeight: '220px' }} />
-                    <div style={{ textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '11px', color: 'var(--muted)', marginTop: '8px' }}>
+                    <div style={{ textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', color: 'var(--muted)', marginTop: '8px' }}>
                       {t('avgApprovalTime', { value: approvalBuckets.avg })}
                     </div>
                   </>
@@ -1283,18 +1324,18 @@ export default function HistoricalDataPage() {
           </div>
 
           {/* Chart: PR Size Spread */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('prSizeSpread')}</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('prSizeSpread')}</h3>
           <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', height: '300px' }}>
             <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', justifyContent: 'center' }}>
               <button
                 onClick={() => setSizeToggle('files')}
-                className={`text-[11px] font-space-mono px-3 py-1 rounded-md border transition-colors ${sizeToggle === 'files' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
+                className={`text-[11px] px-3 py-1 rounded-md border transition-colors ${sizeToggle === 'files' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
               >
                 {t('byFiles')}
               </button>
               <button
                 onClick={() => setSizeToggle('lines')}
-                className={`text-[11px] font-space-mono px-3 py-1 rounded-md border transition-colors ${sizeToggle === 'lines' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
+                className={`text-[11px] px-3 py-1 rounded-md border transition-colors ${sizeToggle === 'lines' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
               >
                 {t('byLines')}
               </button>
@@ -1304,7 +1345,7 @@ export default function HistoricalDataPage() {
             ) : (
               <>
                 <canvas ref={chartSizeRef} style={{ maxHeight: '200px' }} />
-                <div style={{ textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '11px', color: 'var(--muted)', marginTop: '8px' }}>
+                <div style={{ textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', color: 'var(--muted)', marginTop: '8px' }}>
                   {t('avgSize', { value: sizeToggle === 'files' ? sizeSpreadFiles.avg : sizeSpreadLines.avg, unit: sizeToggle === 'files' ? tc('files') : tc('lines') })}
                 </div>
               </>
@@ -1312,7 +1353,7 @@ export default function HistoricalDataPage() {
           </div>
 
           {/* Chart: Weekly PR Throughput */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('weeklyThroughput')}</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('weeklyThroughput')}</h3>
           <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', height: '300px' }}>
             {weeklyData.labels.length === 0 ? (
               <p style={{ textAlign: 'center', padding: '100px 0', fontSize: '12px', color: 'var(--muted-dim)' }}>{t('noPRsInPeriod')}</p>
@@ -1322,45 +1363,45 @@ export default function HistoricalDataPage() {
           </div>
 
           {/* Review Health Cards */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('reviewHealth')}</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('avgTimeToReview')}</div>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '24px', fontWeight: 700, color: 'var(--cyan)' }}>{reviewHealth.avgTimeToReview}<span style={{ fontSize: '12px', color: 'var(--muted)' }}>{tc('daysUnit')}</span></div>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('reviewHealth')}</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '10px', padding: '16px', textAlign: 'center', borderTop: '3px solid var(--cyan)' }}>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('avgTimeToReview')}</div>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '24px', fontWeight: 700, color: 'var(--cyan)' }}>{reviewHealth.avgTimeToReview}<span style={{ fontSize: '12px', color: 'var(--muted)' }}>{tc('daysUnit')}</span></div>
             </div>
-            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('avgTimeToMerge')}</div>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '24px', fontWeight: 700, color: 'var(--green)' }}>{reviewHealth.avgTimeToMerge}<span style={{ fontSize: '12px', color: 'var(--muted)' }}>{tc('daysUnit')}</span></div>
+            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '10px', padding: '16px', textAlign: 'center', borderTop: '3px solid var(--green)' }}>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('avgTimeToMerge')}</div>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '24px', fontWeight: 700, color: 'var(--green)' }}>{reviewHealth.avgTimeToMerge}<span style={{ fontSize: '12px', color: 'var(--muted)' }}>{tc('daysUnit')}</span></div>
             </div>
-            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('pctReviewed')}</div>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '24px', fontWeight: 700, color: 'var(--purple)' }}>{reviewHealth.pctReviewed}<span style={{ fontSize: '12px', color: 'var(--muted)' }}>%</span></div>
+            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '10px', padding: '16px', textAlign: 'center', borderTop: '3px solid var(--purple)' }}>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('pctReviewed')}</div>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '24px', fontWeight: 700, color: 'var(--purple)' }}>{reviewHealth.pctReviewed}<span style={{ fontSize: '12px', color: 'var(--muted)' }}>%</span></div>
             </div>
-            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('avgReviewRounds')}</div>
-              <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '24px', fontWeight: 700, color: 'var(--amber)' }}>{reviewHealth.avgReviewRounds}</div>
+            <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '10px', padding: '16px', textAlign: 'center', borderTop: '3px solid var(--amber)' }}>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', marginBottom: '8px' }}>{t('avgReviewRounds')}</div>
+              <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '24px', fontWeight: 700, color: 'var(--amber)' }}>{reviewHealth.avgReviewRounds}</div>
             </div>
           </div>
 
           {/* Chart: Per-User Activity Over Time */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('userActivityOverTime')}</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('userActivityOverTime')}</h3>
           <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', height: '340px' }}>
             <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', justifyContent: 'center' }}>
               <button
                 onClick={() => setUserMetric('opened')}
-                className={`text-[11px] font-space-mono px-3 py-1 rounded-md border transition-colors ${userMetric === 'opened' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
+                className={`text-[11px] px-3 py-1 rounded-md border transition-colors ${userMetric === 'opened' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
               >
                 {t('userMetricOpened')}
               </button>
               <button
                 onClick={() => setUserMetric('reviews')}
-                className={`text-[11px] font-space-mono px-3 py-1 rounded-md border transition-colors ${userMetric === 'reviews' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
+                className={`text-[11px] px-3 py-1 rounded-md border transition-colors ${userMetric === 'reviews' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
               >
                 {t('userMetricReviews')}
               </button>
               <button
                 onClick={() => setUserMetric('lines')}
-                className={`text-[11px] font-space-mono px-3 py-1 rounded-md border transition-colors ${userMetric === 'lines' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
+                className={`text-[11px] px-3 py-1 rounded-md border transition-colors ${userMetric === 'lines' ? 'border-cyan/40 bg-cyan/10 text-cyan' : 'border-border-faint text-muted hover:text-text-primary hover:border-border-subtle'}`}
               >
                 {t('userMetricLines')}
               </button>
@@ -1373,14 +1414,14 @@ export default function HistoricalDataPage() {
           </div>
 
           {/* Review Matrix */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('reviewMatrix')}</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('reviewMatrix')}</h3>
           <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', overflowX: 'auto' }}>
             <table className="w-full border-collapse text-[13px]">
               <thead className="border-b border-border-faint">
                 <tr>
-                  <th className="px-3 py-2 text-left font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('reviewer')}</th>
-                  <th className="px-3 py-2 text-left font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('author')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('reviewCount')}</th>
+                  <th className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('reviewer')}</th>
+                  <th className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('author')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('reviewCount')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1393,9 +1434,9 @@ export default function HistoricalDataPage() {
                 ) : (
                   reviewMatrix.slice(0, 50).map((row, idx) => (
                     <tr key={`${row.reviewer}-${row.author}-${idx}`} style={{ borderBottom: '0.5px solid var(--border-faint)' }}>
-                      <td style={{ padding: '10px 12px', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--text-primary)' }}>{row.reviewer}</td>
-                      <td style={{ padding: '10px 12px', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--text-primary)' }}>{row.author}</td>
-                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--cyan)' }}>{row.count}</td>
+                      <td style={{ padding: '10px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--text-primary)' }}>{row.reviewer}</td>
+                      <td style={{ padding: '10px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--text-primary)' }}>{row.author}</td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--cyan)' }}>{row.count}</td>
                     </tr>
                   ))
                 )}
@@ -1404,17 +1445,17 @@ export default function HistoricalDataPage() {
           </div>
 
           {/* Heaviest PRs */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('heaviestPRs')}</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('heaviestPRs')}</h3>
           <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', overflowX: 'auto' }}>
             <table className="w-full border-collapse text-[13px]">
               <thead className="border-b border-border-faint">
                 <tr>
-                  <th className="px-3 py-2 text-left font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colPullRequest')}</th>
-                  <th className="px-3 py-2 text-left font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colAuthor')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colFiles')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colLines')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colSize')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colStatus')}</th>
+                  <th className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colPullRequest')}</th>
+                  <th className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colAuthor')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colFiles')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colLines')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colSize')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colStatus')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1434,15 +1475,15 @@ export default function HistoricalDataPage() {
                             {pr.title.substring(0, 60)}{pr.title.length > 60 ? '…' : ''}
                           </a>
                         </td>
-                        <td style={{ padding: '10px 12px', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.author}</td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.files}</td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.lines}</td>
+                        <td style={{ padding: '10px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.author}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.files}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.lines}</td>
                         <td style={{ padding: '10px 12px', textAlign: 'center' }}>
                           <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: '4px', fontSize: '10px', fontWeight: 700, color, background: `${color}22` }}>
                             {tc(`size${pr.category}`)}
                           </span>
                         </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '11px', color: 'var(--muted)' }}>{pr.state}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', color: 'var(--muted)' }}>{pr.state}</td>
                       </tr>
                     );
                   })
@@ -1452,7 +1493,7 @@ export default function HistoricalDataPage() {
           </div>
 
           {/* PR Size Distribution */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('prSizeDistribution')}</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('prSizeDistribution')}</h3>
           <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {sizeEntries.length === 0 ? (
@@ -1464,12 +1505,12 @@ export default function HistoricalDataPage() {
                   const color = SIZE_COLORS[cat];
                   return (
                     <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', color: 'var(--muted-dim)', minWidth: '80px', textAlign: 'right' }}>{tc(`size${cat}`)}</div>
+                      <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', color: 'var(--muted-dim)', minWidth: '80px', textAlign: 'right' }}>{tc(`size${cat}`)}</div>
                       <div style={{ flex: 1, height: '18px', background: `${color}33`, borderRadius: '3px', overflow: 'hidden', position: 'relative' }}>
                         <div style={{ height: '100%', background: color, width: `${barWidth}%`, borderRadius: '3px' }} />
                       </div>
-                      <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '11px', color: 'var(--text-primary)', minWidth: '50px', textAlign: 'right' }}>{count}</div>
-                      <div style={{ fontFamily: "'Space Mono',monospace", fontSize: '10px', color: 'var(--muted)', minWidth: '36px', textAlign: 'right' }}>{pct}%</div>
+                      <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', color: 'var(--text-primary)', minWidth: '50px', textAlign: 'right' }}>{count}</div>
+                      <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: '10px', color: 'var(--muted)', minWidth: '36px', textAlign: 'right' }}>{pct}%</div>
                     </div>
                   );
                 })
@@ -1478,17 +1519,17 @@ export default function HistoricalDataPage() {
           </div>
 
           {/* PR Size Details */}
-          <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('prSizeDetails')}</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('prSizeDetails')}</h3>
           <div className="rr-stat" style={{ background: 'var(--ink-light)', border: '0.5px solid var(--border-faint)', borderRadius: '12px', padding: '20px', overflowX: 'auto' }}>
             <table className="w-full border-collapse text-[13px]">
               <thead className="border-b border-border-faint">
                 <tr>
-                  <th className="px-3 py-2 text-left font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colPullRequest')}</th>
-                  <th className="px-3 py-2 text-left font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colAuthor')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colFiles')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colLines')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colSize')}</th>
-                  <th className="px-3 py-2 text-center font-space-mono text-[10px] font-semibold uppercase tracking-wider text-white/35">{t('colStatus')}</th>
+                  <th className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colPullRequest')}</th>
+                  <th className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colAuthor')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colFiles')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colLines')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colSize')}</th>
+                  <th className="px-3 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-dim">{t('colStatus')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1508,15 +1549,15 @@ export default function HistoricalDataPage() {
                             {pr.title.substring(0, 60)}{pr.title.length > 60 ? '…' : ''}
                           </a>
                         </td>
-                        <td style={{ padding: '10px 12px', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.author}</td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.files}</td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.lines}</td>
+                        <td style={{ padding: '10px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.author}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.files}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '12px', color: 'var(--text-primary)' }}>{pr.lines}</td>
                         <td style={{ padding: '10px 12px', textAlign: 'center' }}>
                           <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: '4px', fontSize: '10px', fontWeight: 700, color, background: `${color}22` }}>
                             {tc(`size${pr.category}`)}
                           </span>
                         </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Space Mono',monospace", fontSize: '11px', color: 'var(--muted)' }}>{pr.state}</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontSize: '11px', color: 'var(--muted)' }}>{pr.state}</td>
                       </tr>
                     );
                   })
@@ -1526,6 +1567,7 @@ export default function HistoricalDataPage() {
           </div>
         </div>
       )}
+      </div>
     </Layout>
   );
 }

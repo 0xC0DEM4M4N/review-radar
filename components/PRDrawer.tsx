@@ -28,14 +28,28 @@ function stripMediaFromHtml(html: string, mediaNotAvailable: string) {
 export default function PRDrawer({ pr, onClose }: { pr: PR | null; onClose: () => void }) {
   const [description, setDescription] = useState('');
   const [commentsHtml, setCommentsHtml] = useState('');
+  const [displayPr, setDisplayPr] = useState<PR | null>(pr);
+  const [open, setOpen] = useState(false);
   const t = useTranslations('components.prdrawer');
   const tc = useTranslations('common');
   const locale = useLocale();
 
   useEffect(() => {
-    document.body.classList.add('rr-drawer-open');
-    return () => document.body.classList.remove('rr-drawer-open');
-  }, []);
+    if (pr) {
+      setDisplayPr(pr);
+      const id = requestAnimationFrame(() => setOpen(true));
+      return () => cancelAnimationFrame(id);
+    } else {
+      setOpen(false);
+      const timeoutId = setTimeout(() => setDisplayPr(null), 300);
+      return () => clearTimeout(timeoutId);
+    }
+  }, [pr]);
+
+  useEffect(() => {
+    if (open) document.body.classList.add('rr-drawer-open');
+    else document.body.classList.remove('rr-drawer-open');
+  }, [open]);
 
   useEffect(() => {
     if (!pr) return;
@@ -92,21 +106,25 @@ export default function PRDrawer({ pr, onClose }: { pr: PR | null; onClose: () =
     setCommentsHtml(html || `<p style="color:var(--muted-dim);font-style:italic;">${tc('noCommentsYet')}</p>`);
   }, [pr, t, tc]);
 
-  const breakdown = pr?.complexityBreakdown || (pr?.files ? computeComplexityBreakdown(pr.files) : null);
+  const breakdown = displayPr?.complexityBreakdown || (displayPr?.files ? computeComplexityBreakdown(displayPr.files) : null);
 
-  if (!pr) return null;
+  if (!displayPr) return null;
 
   return (
     <>
       <div
-        className="fixed inset-0 bg-black/50 transition-opacity z-[99998]"
+        className={`fixed inset-0 bg-black/50 transition-opacity duration-300 z-[999] ${
+          open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
         onClick={onClose}
       />
       <div
-        className="rr-drawer-panel"
+        className={`rr-drawer-panel transform transition-transform duration-300 ease-out z-[1000] ${
+          open ? 'translate-x-0 pointer-events-auto' : 'translate-x-full pointer-events-none'
+        }`}
       >
         <div className="rr-drawer-header">
-          <h2 className="text-base font-semibold text-text-primary leading-tight pr-2">{pr.title || t('untitledPR')}</h2>
+          <h2 className="text-base font-semibold text-text-primary leading-tight pr-2">{displayPr.title || t('untitledPR')}</h2>
           <button onClick={onClose} className="text-muted hover:text-text-primary text-2xl leading-none flex-shrink-0" aria-label={t('close')}>×</button>
         </div>
         <div className="rr-drawer-body">

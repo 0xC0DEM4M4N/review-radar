@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import TopNav from '@/components/TopNav';
+import LandingDemo from '@/components/LandingDemo';
 import { getTranslations } from 'next-intl/server';
 
 const WorkflowsCard = dynamic(() => import('@/components/WorkflowsCard'));
@@ -21,7 +22,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         {/* Hero */}
         <section className="mx-auto grid min-h-[calc(100vh-56px)] max-w-[1280px] grid-cols-2 items-center gap-0 px-12 pb-20 pt-[60px] max-lg:grid-cols-1 max-lg:text-center">
           <div className="pr-12 max-lg:pr-0">
-            <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-cyan-mid bg-cyan-dim px-3.5 py-1 font-mono text-[11px] uppercase tracking-wider text-cyan animate-fade-up">
+            <div className="mb-7 inline-flex items-center gap-2 rounded-xl border border-cyan-mid bg-cyan-dim px-3.5 py-1 font-mono text-[11px] uppercase tracking-wider text-cyan animate-fade-up">
               <span className="h-1.5 w-1.5 rounded-full bg-cyan"></span> {t('heroBadge')}
             </div>
             <h1 className="mb-6 font-mono text-[clamp(36px,4vw,56px)] font-bold leading-tight tracking-tight text-text-primary animate-fade-up">
@@ -32,14 +33,14 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             </p>
             <div className="mb-12 flex flex-wrap items-center gap-3.5 animate-fade-up">
               <Link href={`/${locale}/dashboard`}
-                className="inline-flex items-center gap-1.5 rounded-full border-none bg-cyan px-7 py-3.5 font-mono text-[13px] font-bold text-ink-light no-underline transition-all duration-150 hover:-translate-y-px hover:opacity-90">
+                className="inline-flex items-center gap-1.5 rounded-xl border-none bg-cyan px-7 py-3.5 font-mono text-[13px] font-bold text-ink-light no-underline transition-all duration-150 hover:-translate-y-px hover:opacity-90">
                 {t('openDashboard')}
               </Link>
               <Link href={`/${locale}/demo`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-cyan/30 bg-cyan-dim px-6 py-3.5 font-mono text-[13px] font-medium text-cyan no-underline transition-all duration-150 hover:-translate-y-px hover:border-cyan/60 hover:bg-cyan-mid">
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cyan/30 bg-cyan-dim px-6 py-3.5 font-mono text-[13px] font-medium text-cyan no-underline transition-all duration-150 hover:-translate-y-px hover:border-cyan/60 hover:bg-cyan-mid">
                 {t('tryDemo')}
               </Link>
-              <a className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-transparent px-6 py-3.5 text-sm text-white/60 no-underline transition-all duration-150 hover:border-white/35 hover:text-text-primary"
+              <a className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-transparent px-6 py-3.5 text-sm text-white/60 no-underline transition-all duration-150 hover:border-white/35 hover:text-text-primary"
                 href="https://github.com/0xC0DEM4M4N/review-radar" target="_blank" rel="noopener noreferrer">{t('viewOnGitHub')}</a>
             </div>
             <div className="flex gap-8 animate-fade-up">
@@ -238,14 +239,14 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
 
         {/* Demo table */}
         <section className="mx-auto max-w-[1280px] px-12 pb-[100px] max-md:px-5 max-md:pb-[60px]">
-          <div className="mb-4 font-mono text-[11px] uppercase tracking-widest text-cyan">{t('demoLabel')}</div>
-          <h2 className="mb-10 font-mono text-4xl font-bold tracking-tight text-text-primary">{t('demoTitle')}</h2>
+          <div className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-cyan">{t('demoLabel')}</div>
+          <h2 className="mb-10 text-4xl font-bold tracking-tight text-text-primary">{t('demoTitle')}</h2>
           <div className="overflow-hidden rounded-2xl border border-border-faint bg-surface">
             <div className="flex items-center gap-2 border-b border-white/[0.06] bg-ink-light/50 px-5 py-3.5">
               <span className="h-2.5 w-2.5 rounded-full bg-red"></span>
               <span className="h-2.5 w-2.5 rounded-full bg-amber"></span>
               <span className="h-2.5 w-2.5 rounded-full bg-green"></span>
-              <span className="flex-1 text-center font-mono text-[11px] text-white/25">{t('demoWindowTitle')}</span>
+              <span className="flex-1 text-center text-[11px] text-white/25">{t('demoWindowTitle')}</span>
             </div>
             <div className="p-4">
               <div className="rr-stats mb-4">
@@ -346,10 +347,10 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                       <td style={{ padding: '11px 12px', verticalAlign: 'middle' }}>
                         <span className="rr-build-ok">{tpr('build.pass')}</span>
                       </td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Space Mono', monospace" }}>8</td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Space Mono', monospace", whiteSpace: 'nowrap' }}>+124 / -18</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Inter', system-ui, sans-serif" }}>8</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Inter', system-ui, sans-serif", whiteSpace: 'nowrap' }}>+124 / -18</td>
                       <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--cyan)', fontFamily: "'Space Mono', monospace" }}>42</span>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--cyan)', fontFamily: "'Inter', system-ui, sans-serif" }}>42</span>
                       </td>
                       <td className="rr-age" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
                         <div style={{ lineHeight: 1.3 }}><div>12m</div></div>
@@ -380,10 +381,10 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                       <td style={{ padding: '11px 12px', verticalAlign: 'middle' }}>
                         <span className="rr-build-ok">{tpr('build.pass')}</span>
                       </td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Space Mono', monospace" }}>3</td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Space Mono', monospace", whiteSpace: 'nowrap' }}>+45 / -12</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Inter', system-ui, sans-serif" }}>3</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Inter', system-ui, sans-serif", whiteSpace: 'nowrap' }}>+45 / -12</td>
                       <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--green)', fontFamily: "'Space Mono', monospace" }}>18</span>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--green)', fontFamily: "'Inter', system-ui, sans-serif" }}>18</span>
                       </td>
                       <td className="rr-age" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
                         <div style={{ lineHeight: 1.3 }}><div>34m</div></div>
@@ -418,10 +419,10 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                       <td style={{ padding: '11px 12px', verticalAlign: 'middle' }}>
                         <span className="rr-build-fail">{tpr('build.fail')}</span>
                       </td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Space Mono', monospace" }}>56</td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Space Mono', monospace", whiteSpace: 'nowrap' }}>+2,847 / -198</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Inter', system-ui, sans-serif" }}>56</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Inter', system-ui, sans-serif", whiteSpace: 'nowrap' }}>+2,847 / -198</td>
                       <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--red)', fontFamily: "'Space Mono', monospace" }}>73</span>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--red)', fontFamily: "'Inter', system-ui, sans-serif" }}>73</span>
                       </td>
                       <td className="rr-age" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
                         <div style={{ lineHeight: 1.3 }}><div>1h</div></div>
@@ -452,10 +453,10 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                       <td style={{ padding: '11px 12px', verticalAlign: 'middle' }}>
                         <span className="rr-build-run">{tpr('build.running')}</span>
                       </td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Space Mono', monospace" }}>14</td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Space Mono', monospace", whiteSpace: 'nowrap' }}>+312 / -84</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Inter', system-ui, sans-serif" }}>14</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Inter', system-ui, sans-serif", whiteSpace: 'nowrap' }}>+312 / -84</td>
                       <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--amber)', fontFamily: "'Space Mono', monospace" }}>55</span>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--amber)', fontFamily: "'Inter', system-ui, sans-serif" }}>55</span>
                       </td>
                       <td className="rr-age" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
                         <div style={{ lineHeight: 1.3 }}><div>2h</div></div>
@@ -484,10 +485,10 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                       <td style={{ padding: '11px 12px', verticalAlign: 'middle' }}>
                         <span className="rr-build-na">{tpr('build.na')}</span>
                       </td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Space Mono', monospace" }}>2</td>
-                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Space Mono', monospace", whiteSpace: 'nowrap' }}>+12 / -4</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 12, fontFamily: "'Inter', system-ui, sans-serif" }}>2</td>
+                      <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: 11, fontFamily: "'Inter', system-ui, sans-serif", whiteSpace: 'nowrap' }}>+12 / -4</td>
                       <td className="rr-col-narrow" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-dim)', fontFamily: "'Space Mono', monospace" }}>8</span>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted-dim)', fontFamily: "'Inter', system-ui, sans-serif" }}>8</span>
                       </td>
                       <td className="rr-age" style={{ verticalAlign: 'middle', textAlign: 'center' }}>
                         <div style={{ lineHeight: 1.3 }}><div>3h</div></div>
@@ -613,7 +614,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           </div>
           <div className="mt-10 text-center">
             <Link href={`/${locale}/dashboard`}
-              className="inline-flex items-center gap-1.5 rounded-full border-none bg-cyan px-7 py-3.5 font-mono text-[13px] font-bold text-ink-light no-underline transition-all duration-150 hover:-translate-y-px hover:opacity-90">
+              className="inline-flex items-center gap-1.5 rounded-xl border-none bg-cyan px-7 py-3.5 font-mono text-[13px] font-bold text-ink-light no-underline transition-all duration-150 hover:-translate-y-px hover:opacity-90">
               {t('stepCTA')}
             </Link>
           </div>
@@ -668,7 +669,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             {t('ctaTitle')}<span className="text-cyan"> {t('ctaTitleHighlight')}</span></h2>
           <p className="mb-9 text-base text-white/40">{t('ctaDescription')}</p>
           <Link href={`/${locale}/dashboard`}
-            className="inline-flex items-center gap-1.5 rounded-full border-none bg-cyan px-7 py-3.5 font-mono text-[13px] font-bold text-ink-light no-underline transition-all duration-150 hover:-translate-y-px hover:opacity-90">
+            className="inline-flex items-center gap-1.5 rounded-xl border-none bg-cyan px-7 py-3.5 font-mono text-[13px] font-bold text-ink-light no-underline transition-all duration-150 hover:-translate-y-px hover:opacity-90">
             {t('ctaButton')}
           </Link>
         </section>

@@ -6,13 +6,20 @@ import { useParams } from 'next/navigation';
 import Chart from 'chart.js/auto';
 import Layout from '@/components/Layout';
 import LoadingIllustration from '@/components/LoadingIllustration';
+import DashboardRepoSelector from '@/components/DashboardRepoSelector';
 import { useTranslations } from 'next-intl';
 import { useAppStore } from '@/lib/store';
 import GitHubOAuthButton from '@/components/GitHubOAuthButton';
 import { computeComplexity, formatEffort } from '@/lib/complexity';
 import { checkSession } from '@/lib/apiClient';
 
-const CHART_COLORS = ['#22d3ee', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#10b981', '#f97316'];
+const STATUS_COLORS: Record<string, string> = {
+  approved: '#22c55e',
+  blocked: '#ef4444',
+  inReview: '#3b82f6',
+  open: '#22d3ee',
+  draft: '#94a3b8',
+};
 
 type BuildStatus = { state: string; conclusion: string | null };
 
@@ -84,7 +91,7 @@ function stripLargeDataForStorage(prs: PR[]): PR[] {
 
 import { proxyGitHub } from '@/lib/apiClient';
 
-async function fetchRepoPRs(repo: string): Promise<PR[]> {
+async function fetchRepoPRs(repo: string): Promise<{ prs: PR[]; error: string | null }> {
   const prs: PR[] = [];
   for (let page = 1; page <= 5; page++) {
     try {
@@ -95,11 +102,12 @@ async function fetchRepoPRs(repo: string): Promise<PR[]> {
       prs.push(...data);
       if (data.length < 100) break;
     } catch (e) {
-      console.warn('Repo fetch error', repo, (e as Error).message);
-      break;
+      const msg = (e as Error).message;
+      console.warn('Repo fetch error', repo, msg);
+      return { prs, error: msg };
     }
   }
-  return prs;
+  return { prs, error: null };
 }
 
 async function fetchUserSearchPRs(): Promise<PR[]> {
@@ -204,22 +212,32 @@ async function fetchPRFiles(pr: PR): Promise<{ files: PRFile[]; additions: numbe
   }
 }
 
-async function fetchLivePRs(setStatusMsg: (msg: string) => void, t: any): Promise<PR[]> {
+async function fetchLivePRs(
+  setStatusMsg: (msg: string) => void,
+  t: any,
+  onProgress?: (pct: number) => void
+): Promise<{ prs: PR[]; errors: string[] }> {
   const allRepos = getStoredRepos();
   const selectedRepos = getSelectedRepos();
   const repos = selectedRepos.length > 0 ? selectedRepos : allRepos;
   let rawPRs: PR[] = [];
+  const errors: string[] = [];
 
   if (repos.length > 0) {
     setStatusMsg(t('fetchingPRs', { count: repos.length }));
-    const chunks = await Promise.all(repos.map((r) => fetchRepoPRs(r)));
-    rawPRs = chunks.flat();
+    const results = await Promise.all(repos.map((r) => fetchRepoPRs(r).then((res) => ({ repo: r, ...res }))));
+    for (const r of results) {
+      rawPRs.push(...r.prs);
+      if (r.error) errors.push(`${r.repo}: ${r.error}`);
+    }
+    onProgress?.(25);
   } else {
     setStatusMsg(t('fetchingYourPRs'));
     rawPRs = await fetchUserSearchPRs();
+    onProgress?.(25);
   }
 
-  if (rawPRs.length === 0) return [];
+  if (rawPRs.length === 0) return { prs: [], errors };
 
   setStatusMsg(t('fetchingReviews', { count: rawPRs.length }));
   const withReviews: PR[] = [];
@@ -229,6 +247,8 @@ async function fetchLivePRs(setStatusMsg: (msg: string) => void, t: any): Promis
       batch.map((pr) => fetchReviews(pr).then((reviews) => ({ ...pr, reviews })))
     );
     withReviews.push(...resolved);
+    const pct = 25 + Math.round((Math.min(i + 10, rawPRs.length) / rawPRs.length) * 25);
+    onProgress?.(Math.min(pct, 50));
     if (i + 10 < rawPRs.length) setStatusMsg(t('fetchedReviews', { done: Math.min(i + 10, rawPRs.length), total: rawPRs.length }));
   }
 
@@ -240,6 +260,8 @@ async function fetchLivePRs(setStatusMsg: (msg: string) => void, t: any): Promis
       batch.map((pr) => fetchBuildStatus(pr).then((buildStatus) => ({ ...pr, buildStatus })))
     );
     withBuildStatus.push(...resolved);
+    const pct = 50 + Math.round((Math.min(i + 10, withReviews.length) / withReviews.length) * 25);
+    onProgress?.(Math.min(pct, 75));
     if (i + 10 < withReviews.length)
       setStatusMsg(t('fetchedBuildStatus', { done: Math.min(i + 10, withReviews.length), total: withReviews.length }));
   }
@@ -252,11 +274,14 @@ async function fetchLivePRs(setStatusMsg: (msg: string) => void, t: any): Promis
       batch.map((pr) => fetchPRFiles(pr).then((fileData) => ({ ...pr, ...fileData })))
     );
     withFiles.push(...resolved);
+    const pct = 75 + Math.round((Math.min(i + 10, withBuildStatus.length) / withBuildStatus.length) * 25);
+    onProgress?.(Math.min(pct, 100));
     if (i + 10 < withFiles.length)
       setStatusMsg(t('fetchedFiles', { done: Math.min(i + 10, withFiles.length), total: withFiles.length }));
   }
 
-  return withFiles;
+  onProgress?.(100);
+  return { prs: withFiles, errors };
 }
 
 function getRepoNames(prs: PR[]): string[] {
@@ -270,30 +295,26 @@ function getRepoNames(prs: PR[]): string[] {
   return [...new Set(repos)];
 }
 
-function getSubtitle(prs: PR[]): string {
-  const repos = getRepoNames(prs);
-  const repoLabel =
-    repos.length > 0
-      ? repos.join(', ').slice(0, 80) + (repos.join(', ').length > 80 ? '…' : '')
-      : 'all repos';
-  return `${prs.length} open PRs · ${repoLabel}`;
-}
-
 export default function ReportsPage() {
   const [mounted, setMounted] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [progress, setProgress] = useState(0);
   const [statusMsg, setStatusMsg] = useState('');
   const [statusError, setStatusError] = useState(false);
   const [prs, setPRs] = useState<PR[]>([]);
   const [view, setView] = useState<'grid' | 'noData' | 'noPat' | 'noRepos' | 'initial'>('initial');
-  const [subtitle, setSubtitle] = useState('');
+
   const [watchdogThreshold, setWatchdogThreshold] = useState(4);
+  const [savedRepos, setSavedRepos] = useState<string[]>([]);
+  const [repoLoadErrors, setRepoLoadErrors] = useState<string[]>([]);
 
   const params = useParams();
   const locale = (params?.locale as string) || 'en';
   const t = useTranslations('reports');
   const tc = useTranslations('common');
   const currentUser = useAppStore((s) => s.currentUser);
+  const selectedRepos = useAppStore((s) => s.selectedRepos);
+  const setSelectedRepos = useAppStore((s) => s.setSelectedRepos);
 
   const chartStatusRef = useRef<HTMLCanvasElement | null>(null);
   const chartStatusInstance = useRef<Chart | null>(null);
@@ -311,9 +332,8 @@ export default function ReportsPage() {
       Chart.defaults.color = 'rgba(255,255,255,0.45)';
       Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
     }
-    Chart.defaults.font.family = "'Space Mono', monospace";
+    Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
     Chart.defaults.font.size = 11;
-    setSubtitle(t('defaultSubtitle'));
   }, [t]);
 
   const destroyCharts = useCallback(() => {
@@ -335,61 +355,61 @@ export default function ReportsPage() {
   const showData = useCallback(
     (data: PR[]) => {
       setPRs(data);
-      setSubtitle(getSubtitle(data));
       setView('grid');
     },
     []
   );
 
+  const computeStatusData = useCallback((data: PR[]) => {
+    const statusCounts: Record<string, number> = { open: 0, inReview: 0, approved: 0, blocked: 0, draft: 0 };
+    data.forEach((pr) => {
+      const reviews = pr.reviews || [];
+      const hasApproval = reviews.some((r) => r.state === 'APPROVED');
+      const hasChanges = reviews.some((r) => r.state === 'CHANGES_REQUESTED');
+      const mergeConflict = pr.mergeable_state === 'dirty' || pr.mergeable === false;
+
+      if (hasChanges || mergeConflict) statusCounts['blocked']++;
+      else if (hasApproval) statusCounts['approved']++;
+      else if (reviews.length > 0) statusCounts['inReview']++;
+      else if (pr.draft) statusCounts['draft']++;
+      else statusCounts['open']++;
+    });
+    return Object.entries(statusCounts).filter(([, v]) => v > 0) as [string, number][];
+  }, []);
+
   const renderStatusChart = useCallback(
     (data: PR[]) => {
       destroyCharts();
-      const statusCounts: Record<string, number> = { open: 0, inReview: 0, approved: 0, blocked: 0, draft: 0 };
-      data.forEach((pr) => {
-        const reviews = pr.reviews || [];
-        const hasApproval = reviews.some((r) => r.state === 'APPROVED');
-        const hasChanges = reviews.some((r) => r.state === 'CHANGES_REQUESTED');
-        const mergeConflict = pr.mergeable_state === 'dirty' || pr.mergeable === false;
-
-        if (hasChanges || mergeConflict) statusCounts['blocked']++;
-        else if (hasApproval) statusCounts['approved']++;
-        else if (reviews.length > 0) statusCounts['inReview']++;
-        else if (pr.draft) statusCounts['draft']++;
-        else statusCounts['open']++;
-      });
-
-      const statusEntries = Object.entries(statusCounts).filter(([, v]) => v > 0);
+      const statusEntries = computeStatusData(data);
       if (statusEntries.length === 0) return;
 
       const el = chartStatusRef.current;
       if (!el) return;
 
       chartStatusInstance.current = new Chart(el, {
-        type: 'pie',
+        type: 'doughnut',
         data: {
           labels: statusEntries.map((e) => t(`statusLabel.${e[0]}`)),
           datasets: [
             {
               data: statusEntries.map((e) => e[1]),
-              backgroundColor: CHART_COLORS.slice(0, statusEntries.length).map((c) => c + 'cc'),
-              borderColor: 'rgba(255,255,255,0.06)',
-              borderWidth: 1,
+              backgroundColor: statusEntries.map((e) => STATUS_COLORS[e[0]] || '#94a3b8'),
+              borderWidth: 0,
+              spacing: 4,
             },
           ],
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          cutout: '65%',
           plugins: {
-            legend: {
-              position: 'right',
-              labels: { boxWidth: 10, padding: 12 },
-            },
+            legend: { display: false },
           },
         },
       });
     },
-    [destroyCharts, t]
+    [destroyCharts, t, computeStatusData]
   );
 
   const renderMetrics = useCallback((data: PR[]) => {
@@ -564,6 +584,27 @@ export default function ReportsPage() {
 
   const loadData = useCallback(async () => {
     destroyCharts();
+    setProgress(0);
+
+    // Check repos first — read from store directly (not stale closure) and fall back to localStorage
+    const storeState = useAppStore.getState();
+    const repos = storeState.selectedRepos.size > 0 ? [...storeState.selectedRepos] : getStoredRepos();
+    if (repos.length === 0) {
+      setLoading(false);
+      setView('noRepos');
+      return;
+    }
+
+    // Check for active session
+    const session = await checkSession();
+    if (!session.active) {
+      setLoading(false);
+      setView('noPat');
+      return;
+    }
+
+    setLoading(true);
+    setProgress(0);
 
     const raw = localStorage.getItem('reviewradar-prs');
     let cached: PR[] = [];
@@ -581,35 +622,23 @@ export default function ReportsPage() {
         showData(filteredCached);
         setLoading(false);
         hasCached = true;
-      } else {
-        setView('noRepos');
-        setLoading(false);
-        return;
       }
-    } else if (getSelectedRepos().length === 0 && getStoredRepos().length === 0) {
-      setLoading(false);
-      setView('noRepos');
-      return;
     }
 
     // First-time visitor with no cache: show loading state
-    if (!hasCached) setLoading(true);
-
-    // Check for active session — if none, show cached or error
-    const session = await checkSession();
-    if (!session) {
-      if (!hasCached) {
-        setView('noData');
-        setLoading(false);
-        setStatus(t('notLoggedIn'), true);
-      }
-      return;
+    if (!hasCached) {
+      setLoading(true);
+      setProgress(0);
     }
 
     // Fetch fresh data (silent background refresh if cache was shown)
     try {
-      const fetched = await fetchLivePRs(setStatusMsg, t);
+      const { prs: fetched, errors: repoErrors } = await fetchLivePRs(setStatusMsg, t, setProgress);
       setStatus('', false);
+
+      if (repoErrors.length > 0) {
+        setRepoLoadErrors(repoErrors);
+      }
 
       if (fetched.length > 0) {
         try {
@@ -645,11 +674,27 @@ export default function ReportsPage() {
     };
   }, [view, prs, renderStatusChart, destroyCharts]);
 
+  const initialSelectionRef = useRef(true);
+
   useEffect(() => {
     setMounted(true);
+    setSavedRepos(getStoredRepos());
+
+    const savedSelections = JSON.parse(localStorage.getItem('selected-repos') || '[]');
+    setSelectedRepos(new Set(savedSelections));
+
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (initialSelectionRef.current) {
+      initialSelectionRef.current = false;
+      return;
+    }
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRepos]);
 
   if (!mounted) {
     return (
@@ -665,60 +710,38 @@ export default function ReportsPage() {
   const personData = view === 'grid' ? renderPersonChart(prs) : [];
   const labelsData = view === 'grid' ? renderLabelsChart(prs) : [];
   const complexityData = view === 'grid' && metrics?.complexitySpread ? renderComplexityChart(metrics.complexitySpread) : { entries: [], total: 0 };
+  const statusData = view === 'grid' && prs.length > 0 ? computeStatusData(prs) : [];
 
   return (
-    <Layout>
-      <div className="max-w-[1400px] mx-auto">
-        {/* Header */}
-        <div className="rr-header-row">
-          <div className="rr-radar-bg" style={{ background: 'var(--ink-light)' }}>
-            <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
-              <circle cx="8" cy="8" r="6" stroke="var(--cyan)" strokeWidth="1.5" fill="none" />
-              <circle cx="8" cy="8" r="3" fill="var(--cyan)" opacity="0.3" />
-            </svg>
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h1 className="rr-header-title">{t('title')}</h1>
-            <p className="rr-header-sub">{subtitle}</p>
-          </div>
-          <div className="rr-header-actions">
-            <button onClick={loadData} disabled={loading} className="rr-btn-primary">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ opacity: loading ? 0.5 : 1 }}
-              >
-                <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3" />
-              </svg>
-              {t('refresh')}
-            </button>
-          </div>
-        </div>
-
-        {/* Status bar */}
-        {statusMsg && (
-          <div
-            style={{
-              display: 'block',
-              fontFamily: "'Space Mono', monospace",
-              fontSize: 12,
-              color: statusError ? 'var(--red)' : 'var(--muted)',
-              marginBottom: 12,
-              padding: '8px 12px',
-              borderRadius: 6,
-              background: 'rgba(255,255,255,0.03)',
-              border: '0.5px solid var(--border-faint)',
-            }}
+    <Layout
+      headerLabel={t('title')}
+      loading={loading}
+      progress={progress}
+      headerRight={
+        <div className="flex items-center gap-4">
+          {statusMsg && (
+            <span
+              className={`hidden max-w-[260px] truncate text-xs sm:inline ${statusError ? 'text-red' : 'text-muted'}`}
+            >
+              {statusMsg}
+            </span>
+          )}
+          <button
+            onClick={loadData}
+            disabled={loading}
+            className="rounded-lg px-4 py-2 text-sm font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ background: 'var(--cyan)', color: 'var(--ink)' }}
           >
-            {statusMsg}
-          </div>
-        )}
+            {t('refresh')}
+          </button>
+        </div>
+      }
+    >
+      <div className="mx-auto max-w-[1400px] px-6 pt-5 pb-28">
+        {/* Repo selector */}
+        <div className="mb-5">
+          <DashboardRepoSelector savedRepos={savedRepos} />
+        </div>
 
         {/* No data / no PAT / no repos / loading states */}
         {loading && (
@@ -726,7 +749,7 @@ export default function ReportsPage() {
             <LoadingIllustration width={240} height={160} />
             <p
               style={{
-                fontFamily: "'Space Mono', monospace",
+                fontFamily: "'Inter', system-ui, sans-serif",
                 fontSize: 12,
                 color: 'var(--muted)',
                 marginTop: 16,
@@ -757,7 +780,7 @@ export default function ReportsPage() {
                 <path d="M22 12A10 10 0 0 0 12 2v10z" />
               </svg>
             </div>
-            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 14, color: 'var(--text-primary)', marginBottom: 8 }}>
+            <p style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 14, color: 'var(--text-primary)', marginBottom: 8 }}>
               {t('noDataTitle')}
             </p>
             <p style={{ fontSize: 13, color: 'var(--muted)' }}>{t('noDataDescription')}</p>
@@ -794,7 +817,7 @@ export default function ReportsPage() {
                 <line x1="12" y1="16" x2="12.01" y2="16" />
               </svg>
             </div>
-            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 14, color: 'var(--text-primary)', marginBottom: 8 }}>
+            <p style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 14, color: 'var(--text-primary)', marginBottom: 8 }}>
               {t('noPatTitle')}
             </p>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
@@ -837,7 +860,7 @@ export default function ReportsPage() {
                 <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
               </svg>
             </div>
-            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 14, color: 'var(--text-primary)', marginBottom: 8 }}>
+            <p style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 14, color: 'var(--text-primary)', marginBottom: 8 }}>
               {t('noReposTitle')}
             </p>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
@@ -849,12 +872,24 @@ export default function ReportsPage() {
           </div>
         )}
 
+        {/* Repo load errors */}
+        {repoLoadErrors.length > 0 && (
+          <div className="mb-4 rounded-lg border border-red/30 bg-red/5 px-4 py-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-red">{t('repoErrors')}</p>
+            <ul className="space-y-1">
+              {repoLoadErrors.map((err, i) => (
+                <li key={i} className="text-xs text-red/80">{err}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* Main content grid */}
         {!loading && view === 'grid' && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16, maxWidth: '100%' }}>
             {/* Top Metrics Row: Total PRs, Approved, Failing Builds, Avg Complexity */}
-            <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('overview')}</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+            <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('overview')}</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
               <div
                 className="rr-stat"
                 style={{
@@ -863,11 +898,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--cyan)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -877,7 +913,7 @@ export default function ReportsPage() {
                 >
                   {t('totalPRs')}
                 </div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: 'var(--cyan)' }}>
+                <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 28, fontWeight: 700, color: 'var(--cyan)' }}>
                   {metrics?.total ?? '—'}
                 </div>
               </div>
@@ -889,11 +925,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--green)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -903,7 +940,7 @@ export default function ReportsPage() {
                 >
                   {t('approved')}
                 </div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: 'var(--green)' }}>
+                <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 28, fontWeight: 700, color: 'var(--green)' }}>
                   {metrics?.approved ?? '—'}
                 </div>
               </div>
@@ -915,11 +952,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--red)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -929,7 +967,7 @@ export default function ReportsPage() {
                 >
                   {t('failed')}
                 </div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: 'var(--red)' }}>
+                <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 28, fontWeight: 700, color: 'var(--red)' }}>
                   {metrics?.failingBuilds ?? '—'}
                 </div>
               </div>
@@ -941,11 +979,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--cyan)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -957,7 +996,7 @@ export default function ReportsPage() {
                 </div>
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 28,
                     fontWeight: 700,
                     color:
@@ -976,8 +1015,8 @@ export default function ReportsPage() {
             </div>
 
             {/* Reviews Row: No Reviews, 1 Review, 2+ Reviews */}
-            <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('reviewStatus')}</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+            <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('reviewStatus')}</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
               <div
                 className="rr-stat"
                 style={{
@@ -986,11 +1025,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--amber)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -1000,7 +1040,7 @@ export default function ReportsPage() {
                 >
                   {t('noReviews')}
                 </div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: 'var(--amber)' }}>
+                <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 28, fontWeight: 700, color: 'var(--amber)' }}>
                   {metrics?.noReviews ?? '—'}
                 </div>
               </div>
@@ -1012,11 +1052,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--blue)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -1026,7 +1067,7 @@ export default function ReportsPage() {
                 >
                   {t('oneReview')}
                 </div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: 'var(--cyan)' }}>
+                <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 28, fontWeight: 700, color: 'var(--blue)' }}>
                   {metrics?.oneReview ?? '—'}
                 </div>
               </div>
@@ -1038,11 +1079,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--green)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -1052,15 +1094,15 @@ export default function ReportsPage() {
                 >
                   {t('manyReviews')}
                 </div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: 'var(--green)' }}>
+                <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 28, fontWeight: 700, color: 'var(--green)' }}>
                   {metrics?.manyReviews ?? '—'}
                 </div>
               </div>
             </div>
 
             {/* Last Updated Row: <24hrs, <7 days, >7 days */}
-            <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('lastUpdated')}</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+            <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('lastUpdated')}</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
               <div
                 className="rr-stat"
                 style={{
@@ -1069,11 +1111,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--green)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -1083,7 +1126,7 @@ export default function ReportsPage() {
                 >
                   {t('lt24h')}
                 </div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: 'var(--green)' }}>
+                <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 28, fontWeight: 700, color: 'var(--green)' }}>
                   {metrics?.lt24h ?? '—'}
                 </div>
               </div>
@@ -1095,11 +1138,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--amber)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -1109,7 +1153,7 @@ export default function ReportsPage() {
                 >
                   {t('lt7d')}
                 </div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: 'var(--cyan)' }}>
+                <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 28, fontWeight: 700, color: 'var(--amber)' }}>
                   {metrics?.lt7d ?? '—'}
                 </div>
               </div>
@@ -1121,11 +1165,12 @@ export default function ReportsPage() {
                   borderRadius: 12,
                   padding: 16,
                   textAlign: 'center',
+                  borderTop: '3px solid var(--amber)',
                 }}
               >
                 <div
                   style={{
-                    fontFamily: "'Space Mono', monospace",
+                    fontFamily: "'Inter', system-ui, sans-serif",
                     fontSize: 11,
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
@@ -1135,13 +1180,13 @@ export default function ReportsPage() {
                 >
                   {t('gt7d')}
                 </div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: 'var(--amber)' }}>
+                <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 28, fontWeight: 700, color: 'var(--amber)' }}>
                   {metrics?.gt7d ?? '—'}
                 </div>
               </div>
             </div>
 
-            <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('visualisations')}</h3>
+            <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">{t('visualisations')}</h3>
             {/* Two column layout for charts */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               {/* Open PRs by Person (Horizontal Bar Chart) */}
@@ -1170,24 +1215,27 @@ export default function ReportsPage() {
                           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                             <div
                               style={{
-                                fontFamily: "'Space Mono', monospace",
+                                fontFamily: "'Inter', system-ui, sans-serif",
                                 fontSize: 11,
                                 color: 'var(--muted-dim)',
-                                minWidth: 140,
+                                width: 140,
+                                flexShrink: 0,
                                 textAlign: 'right',
                                 whiteSpace: 'nowrap',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                               }}
+                              title={entry[0]}
                             >
-                              {entry[0].substring(0, 20)}
+                              {entry[0]}
                             </div>
                             <div
                               style={{
                                 flex: 1,
                                 height: 18,
-                                background: 'rgba(34,211,238,0.2)',
-                                borderRadius: 3,
+                                background: 'var(--ink)',
+                                border: '0.5px solid var(--border-faint)',
+                                borderRadius: 999,
                                 overflow: 'hidden',
                                 position: 'relative',
                               }}
@@ -1197,16 +1245,16 @@ export default function ReportsPage() {
                                   height: '100%',
                                   background: 'var(--cyan)',
                                   width: `${pct}%`,
-                                  borderRadius: 3,
+                                  borderRadius: 999,
                                 }}
                               />
                             </div>
                             <div
                               style={{
-                                fontFamily: "'Space Mono', monospace",
+                                fontFamily: "'Inter', system-ui, sans-serif",
                                 fontSize: 11,
                                 color: 'var(--text-primary)',
-                                minWidth: 30,
+                                minWidth: 36,
                                 textAlign: 'right',
                               }}
                             >
@@ -1220,7 +1268,7 @@ export default function ReportsPage() {
                 </div>
               </div>
 
-              {/* PR by Status (Pie Chart) */}
+              {/* PR by Status (Donut Chart) */}
               <div
                 className="rr-stat"
                 style={{
@@ -1233,8 +1281,33 @@ export default function ReportsPage() {
                 <div className="rr-stat-label" style={{ marginBottom: 14 }}>
                   {t('prByStatus')}
                 </div>
-                <div style={{ position: 'relative', height: 200 }}>
-                  <canvas ref={chartStatusRef} id="chartStatus" />
+                <div style={{ display: 'flex', gap: 20, alignItems: 'center', minHeight: 200 }}>
+                  <div style={{ position: 'relative', width: 180, height: 180, flexShrink: 0 }}>
+                    <canvas ref={chartStatusRef} id="chartStatus" />
+                  </div>
+                  {statusData.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {statusData.map(([key, val]) => (
+                        <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div
+                            style={{
+                              width: 10,
+                              height: 10,
+                              borderRadius: 2,
+                              background: STATUS_COLORS[key] || '#94a3b8',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 12, color: 'var(--text-secondary)' }}>
+                            {t(`statusLabel.${key}`)}
+                          </span>
+                          <span style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', minWidth: 24, textAlign: 'right' }}>
+                            {val}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1265,7 +1338,7 @@ export default function ReportsPage() {
                         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                           <div
                             style={{
-                              fontFamily: "'Space Mono', monospace",
+                              fontFamily: "'Inter', system-ui, sans-serif",
                               fontSize: 11,
                               color: 'var(--muted-dim)',
                               minWidth: 140,
@@ -1274,15 +1347,17 @@ export default function ReportsPage() {
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                             }}
+                            title={entry[0]}
                           >
-                            {entry[0].substring(0, 16)}
+                            {entry[0]}
                           </div>
                           <div
                             style={{
                               flex: 1,
                               height: 18,
-                              background: 'rgba(34,211,238,0.2)',
-                              borderRadius: 3,
+                              background: 'var(--ink)',
+                              border: '0.5px solid var(--border-faint)',
+                              borderRadius: 999,
                               overflow: 'hidden',
                               position: 'relative',
                             }}
@@ -1292,16 +1367,16 @@ export default function ReportsPage() {
                                 height: '100%',
                                 background: 'var(--cyan)',
                                 width: `${pct}%`,
-                                borderRadius: 3,
+                                borderRadius: 999,
                               }}
                             />
                           </div>
                           <div
                             style={{
-                              fontFamily: "'Space Mono', monospace",
+                              fontFamily: "'Inter', system-ui, sans-serif",
                               fontSize: 11,
                               color: 'var(--text-primary)',
-                              minWidth: 30,
+                              minWidth: 36,
                               textAlign: 'right',
                             }}
                           >
@@ -1353,7 +1428,7 @@ export default function ReportsPage() {
                         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                           <div
                             style={{
-                              fontFamily: "'Space Mono', monospace",
+                              fontFamily: "'Inter', system-ui, sans-serif",
                               fontSize: 11,
                               color: 'var(--muted-dim)',
                               minWidth: 140,
@@ -1369,8 +1444,9 @@ export default function ReportsPage() {
                             style={{
                               flex: 1,
                               height: 18,
-                              background: 'rgba(255,255,255,0.04)',
-                              borderRadius: 3,
+                              background: 'var(--ink)',
+                              border: '0.5px solid var(--border-faint)',
+                              borderRadius: 999,
                               overflow: 'hidden',
                               position: 'relative',
                             }}
@@ -1380,16 +1456,16 @@ export default function ReportsPage() {
                                 height: '100%',
                                 background: barColor,
                                 width: `${pct}%`,
-                                borderRadius: 3,
+                                borderRadius: 999,
                               }}
                             />
                           </div>
                           <div
                             style={{
-                              fontFamily: "'Space Mono', monospace",
+                              fontFamily: "'Inter', system-ui, sans-serif",
                               fontSize: 11,
                               color: 'var(--text-primary)',
-                              minWidth: 30,
+                              minWidth: 36,
                               textAlign: 'right',
                             }}
                           >
@@ -1404,7 +1480,7 @@ export default function ReportsPage() {
             </div>
 
             {/* Time-to-First-Review Watchdog */}
-            <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('watchdogTitle')}</h3>
+            <h3 className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">{t('watchdogTitle')}</h3>
             <div
               className="rr-stat"
               style={{
@@ -1422,7 +1498,7 @@ export default function ReportsPage() {
                       key={h}
                       onClick={() => setWatchdogThreshold(h)}
                       style={{
-                        fontFamily: "'Space Mono', monospace",
+                        fontFamily: "'Inter', system-ui, sans-serif",
                         fontSize: 10,
                         padding: '4px 10px',
                         borderRadius: 6,
@@ -1454,10 +1530,10 @@ export default function ReportsPage() {
                       <table style={{ width: '100%', minWidth: 500, borderCollapse: 'collapse' }}>
                         <thead>
                           <tr style={{ borderBottom: '0.5px solid var(--border-faint)' }}>
-                            <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'left' }}>{t('watchdogPR')}</th>
-                            <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'left' }}>{t('watchdogAuthor')}</th>
-                            <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('watchdogWaiting')}</th>
-                            <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('watchdogComplexity')}</th>
+                            <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'left' }}>{t('watchdogPR')}</th>
+                            <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'left' }}>{t('watchdogAuthor')}</th>
+                            <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('watchdogWaiting')}</th>
+                            <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('watchdogComplexity')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1470,13 +1546,13 @@ export default function ReportsPage() {
                                     {pr.title?.substring(0, 60) || tc('untitledPR')}
                                   </a>
                                 </td>
-                                <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, color: 'var(--muted-dim)' }}>
+                                <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: 'var(--muted-dim)' }}>
                                   {pr.user?.login || tc('unknown')}
                                 </td>
-                                <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, color: waitColor, textAlign: 'right', fontWeight: 600 }}>
+                                <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: waitColor, textAlign: 'right', fontWeight: 600 }}>
                                   {hoursWaiting < 24 ? `${hoursWaiting}h` : `${(hoursWaiting / 24).toFixed(1)}d`}
                                 </td>
-                                <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, textAlign: 'right' }}>
+                                <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, textAlign: 'right' }}>
                                   <span style={{ color: pr.draft ? 'var(--muted-dim)' : computeComplexity(pr.files || []) > 70 ? 'var(--red)' : computeComplexity(pr.files || []) > 40 ? 'var(--amber)' : 'var(--green)', fontWeight: 600 }}>
                                     {computeComplexity(pr.files || [])}
                                   </span>
@@ -1493,7 +1569,7 @@ export default function ReportsPage() {
             </div>
 
             {/* Review Velocity Report */}
-            <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('velocityTitle')}</h3>
+            <h3 className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">{t('velocityTitle')}</h3>
             <div
               className="rr-stat"
               style={{
@@ -1519,9 +1595,9 @@ export default function ReportsPage() {
                       <table style={{ width: '100%', minWidth: 400, borderCollapse: 'collapse' }}>
                         <thead>
                           <tr style={{ borderBottom: '0.5px solid var(--border-faint)' }}>
-                            <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'left' }}>{t('velocityReviewer')}</th>
-                            <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('velocityAvgTime')}</th>
-                            <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('velocityPRs')}</th>
+                            <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'left' }}>{t('velocityReviewer')}</th>
+                            <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('velocityAvgTime')}</th>
+                            <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('velocityPRs')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1529,13 +1605,13 @@ export default function ReportsPage() {
                             const speedColor = entry.avgHours < 4 ? 'var(--green)' : entry.avgHours < 24 ? 'var(--cyan)' : entry.avgHours < 72 ? 'var(--amber)' : 'var(--red)';
                             return (
                               <tr key={entry.login} style={{ borderBottom: '0.5px solid rgba(255,255,255,0.03)' }}>
-                                <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, color: 'var(--text-primary)' }}>
+                                <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: 'var(--text-primary)' }}>
                                   {entry.login}
                                 </td>
-                                <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, color: speedColor, textAlign: 'right', fontWeight: 600 }}>
+                                <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: speedColor, textAlign: 'right', fontWeight: 600 }}>
                                   {entry.avgHours < 1 ? `${Math.round(entry.avgHours * 60)}m` : entry.avgHours < 24 ? `${entry.avgHours}h` : `${(entry.avgHours / 24).toFixed(1)}d`}
                                 </td>
-                                <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, color: 'var(--muted-dim)', textAlign: 'right' }}>
+                                <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: 'var(--muted-dim)', textAlign: 'right' }}>
                                   {entry.count}
                                 </td>
                               </tr>
@@ -1550,7 +1626,7 @@ export default function ReportsPage() {
             </div>
 
             {/* Burnout Alert — Reviewing Load */}
-            <h3 className="mb-1 font-space-mono text-[10px] font-bold uppercase tracking-wider text-white/40">{t('burnoutTitle')}</h3>
+            <h3 className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">{t('burnoutTitle')}</h3>
             <div
               className="rr-stat"
               style={{
@@ -1575,7 +1651,7 @@ export default function ReportsPage() {
                   return (
                     <>
                       {burnoutData.length > 1 && (
-                        <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 11, color: 'var(--cyan)', marginBottom: 12, textAlign: 'center', padding: '8px 12px', background: 'rgba(0,217,255,0.05)', borderRadius: 6, border: '0.5px solid rgba(0,217,255,0.15)' }}>
+                        <div style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: 'var(--cyan)', marginBottom: 12, textAlign: 'center', padding: '8px 12px', background: 'rgba(0,217,255,0.05)', borderRadius: 6, border: '0.5px solid rgba(0,217,255,0.15)' }}>
                           {t('burnoutTotalLoad', { load: formatEffort(totalLoad), count: burnoutData.length })}
                         </div>
                       )}
@@ -1583,10 +1659,10 @@ export default function ReportsPage() {
                         <table style={{ width: '100%', minWidth: 450, borderCollapse: 'collapse' }}>
                           <thead>
                             <tr style={{ borderBottom: '0.5px solid var(--border-faint)' }}>
-                              <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'left' }}>{t('burnoutReviewer')}</th>
-                              <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('burnoutPRs')}</th>
-                              <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('burnoutPending')}</th>
-                              <th style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('burnoutAvgComplexity')}</th>
+                              <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'left' }}>{t('burnoutReviewer')}</th>
+                              <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('burnoutPRs')}</th>
+                              <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('burnoutPending')}</th>
+                              <th style={{ fontFamily: "'Inter', system-ui, sans-serif", fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', padding: '8px 12px', textAlign: 'right' }}>{t('burnoutAvgComplexity')}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1594,16 +1670,16 @@ export default function ReportsPage() {
                               const loadColor = entry.totalEffort >= 120 ? 'var(--red)' : entry.totalEffort >= 60 ? 'var(--amber)' : 'var(--green)';
                               return (
                                 <tr key={entry.reviewer} style={{ borderBottom: '0.5px solid rgba(255,255,255,0.03)' }}>
-                                  <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, color: 'var(--text-primary)' }}>
+                                  <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: 'var(--text-primary)' }}>
                                     {entry.reviewer}
                                   </td>
-                                  <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, color: 'var(--muted-dim)', textAlign: 'right' }}>
+                                  <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: 'var(--muted-dim)', textAlign: 'right' }}>
                                     {entry.prCount}
                                   </td>
-                                  <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, color: loadColor, textAlign: 'right', fontWeight: 600 }}>
+                                  <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: loadColor, textAlign: 'right', fontWeight: 600 }}>
                                     {formatEffort(entry.totalEffort)}
                                   </td>
-                                  <td style={{ padding: '8px 12px', fontFamily: "'Space Mono', monospace", fontSize: 11, color: 'var(--muted-dim)', textAlign: 'right' }}>
+                                  <td style={{ padding: '8px 12px', fontFamily: "'Inter', system-ui, sans-serif", fontSize: 11, color: 'var(--muted-dim)', textAlign: 'right' }}>
                                     {entry.avgComplexity}
                                   </td>
                                 </tr>

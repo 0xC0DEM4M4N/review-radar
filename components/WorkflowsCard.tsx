@@ -204,7 +204,7 @@ export default function WorkflowsCard() {
               {b.name}
             </span>
             <span
-              className="inline-flex shrink-0 items-center rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white"
+              className="inline-flex shrink-0 items-center rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#fff]"
               style={{ background: FAIL_STATUS_THEME[b.status]?.bg || 'var(--muted)' }}
             >
               {FAIL_STATUS_THEME[b.status]?.label || b.status}
@@ -235,7 +235,7 @@ function DemoBranch({ name, status, summary }: { name: string; status: string; s
       <StatusDot status={status} />
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
       <span
-        className="inline-flex shrink-0 items-center rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white"
+        className="inline-flex shrink-0 items-center rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#fff]"
         style={{ background: FAIL_STATUS_THEME[status]?.bg || 'var(--muted)' }}
       >
         {FAIL_STATUS_THEME[status]?.label || status}

@@ -1,6 +1,7 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
-import { encrypt, decrypt } from '../lib/crypto';
-import { parseCookies, serializeCookie } from '../lib/cookie';
+import { encrypt } from '../lib/crypto';
+import { serializeCookie } from '../lib/cookie';
+import { requirePAT } from '../lib/session';
 
 const COOKIE_NAME = 'rr_session';
 const PAT_REGEX = /^(ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]+)$/;
@@ -69,49 +70,68 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     });
   }
 
-  const cookies = parseCookies(context.request.headers.get('cookie'));
-  const session = cookies[COOKIE_NAME];
-  if (!session) {
+  const patResult = await requirePAT(context.request, secret);
+  if (patResult instanceof Response) {
     return new Response(JSON.stringify({ active: false }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
   }
+  const { pat } = patResult;
 
-  let pat: string;
-  try {
-    pat = await decrypt(session, secret);
-  } catch {
-    return new Response(JSON.stringify({ active: false }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
+  // Sliding expiration: re-issue the cookie so active users are not logged
+  // out mid-use when the original Max-Age is reached.
+  const renewedCookie = serializeCookie(COOKIE_NAME, await encrypt(pat, secret), {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Strict',
+    path: '/',
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+  const activeHeaders = { 'Content-Type': 'application/json', 'Set-Cookie': renewedCookie };
 
   // Verify the token is still valid with GitHub.
   try {
     const userRes = await fetch('https://api.github.com/user', {
       headers: {
-        Authorization: `token ${pat}`,
+        Authorization: `Bearer ${pat}`,
         Accept: 'application/vnd.github.v3+json',
         'User-Agent': 'ReviewRadar',
       },
     });
-    if (!userRes.ok) {
+    if (userRes.status === 401) {
+      // GitHub definitively rejected the token (expired/revoked) — kill the
+      // cookie so no further calls are made with a dead token.
+      const clearedCookie = serializeCookie(COOKIE_NAME, '', {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'Strict',
+        path: '/',
+        maxAge: 0,
+      });
       return new Response(JSON.stringify({ active: false }), {
         status: 200,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Set-Cookie': clearedCookie },
+      });
+    }
+    if (!userRes.ok) {
+      // Transient GitHub issue (rate limit, 5xx) — the session cookie is
+      // valid, so keep the user signed in rather than logging them out.
+      return new Response(JSON.stringify({ active: true, user: null }), {
+        status: 200,
+        headers: activeHeaders,
       });
     }
     const userData = (await userRes.json()) as { login?: string };
     return new Response(JSON.stringify({ active: true, user: userData.login || null }), {
       status: 200,
-      headers: { 'Content-Type': 'application/json' },
+      headers: activeHeaders,
     });
   } catch {
-    return new Response(JSON.stringify({ active: false }), {
+    // Network failure — session validity unknown; keep the user signed in.
+    return new Response(JSON.stringify({ active: true, user: null }), {
       status: 200,
-      headers: { 'Content-Type': 'application/json' },
+      headers: activeHeaders,
     });
   }
 };

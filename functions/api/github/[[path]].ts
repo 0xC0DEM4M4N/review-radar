@@ -1,9 +1,6 @@
 import type { PagesFunction } from '@cloudflare/workers-types';
-import { decrypt } from '../../lib/crypto';
-import { parseCookies } from '../../lib/cookie';
+import { requirePAT } from '../../lib/session';
 import { checkRateLimit } from '../../lib/rateLimit';
-
-const COOKIE_NAME = 'rr_session';
 
 const ALLOWED_PATHS = [
   /^repos\/[^/]+\/[^/]+$/,
@@ -48,24 +45,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     });
   }
 
-  const cookies = parseCookies(context.request.headers.get('cookie'));
-  const session = cookies[COOKIE_NAME];
-  if (!session) {
-    return new Response(JSON.stringify({ error: 'No session' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  let pat: string;
-  try {
-    pat = await decrypt(session, secret);
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid session' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
+  const patResult = await requirePAT(context.request, secret);
+  if (patResult instanceof Response) return patResult;
+  const { pat } = patResult;
 
   const params = context.params.path as string[];
   const path = Array.isArray(params) ? params.join('/') : '';
@@ -83,7 +65,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   // Forward conditional request headers so we can return 304s for unchanged data.
   const requestHeaders: Record<string, string> = {
-    Authorization: `token ${pat}`,
+    Authorization: `Bearer ${pat}`,
     Accept: 'application/vnd.github.v3+json',
     'User-Agent': 'ReviewRadar',
   };
@@ -104,6 +86,33 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     // If GitHub returned an error, forward its message in our response
     if (!githubRes.ok) {
+      if (githubRes.status === 401) {
+        return new Response(
+          JSON.stringify({
+            error:
+              'GitHub rejected your token (it may be expired or revoked). Please re-enter your PAT in Settings or log in again.',
+          }),
+          {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
+      }
+      if (githubRes.status === 404 && isOAuthToken && path.startsWith('repos/')) {
+        return new Response(
+          JSON.stringify({
+            error:
+              'Repository not found or not accessible. If this repo is under a GitHub organization, your org may have OAuth App restrictions. Try using a Personal Access Token instead.',
+          }),
+          {
+            status: 404,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Content-Type-Options': 'nosniff',
+            },
+          }
+        );
+      }
       let githubError: string;
       try {
         const errJson = JSON.parse(body);
@@ -115,22 +124,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         status: githubRes.status,
         headers: { 'Content-Type': 'application/json' },
       });
-    }
-
-    if (githubRes.status === 404 && isOAuthToken && path.startsWith('repos/')) {
-      return new Response(
-        JSON.stringify({
-          error:
-            'Repository not found or not accessible. If this repo is under a GitHub organization, your org may have OAuth App restrictions. Try using a Personal Access Token instead.',
-        }),
-        {
-          status: 404,
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Content-Type-Options': 'nosniff',
-          },
-        }
-      );
     }
 
     const responseHeaders: Record<string, string> = {

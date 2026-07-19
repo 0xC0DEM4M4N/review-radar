@@ -9,9 +9,9 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['DM Sans', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
         mono: ["'Space Mono'", 'monospace'],
-        'dm-sans': ['DM Sans', 'system-ui', 'sans-serif'],
+        'dm-sans': ['Inter', 'system-ui', 'sans-serif'],
         'space-mono': ["'Space Mono'", 'monospace'],
       },
       colors: {

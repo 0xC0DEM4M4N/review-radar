@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useCallback, useRef, useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { useAppStore, COLUMN_META, ColumnKey, PR } from '@/lib/store';
 import {
   escapeHtml,
@@ -9,9 +10,11 @@ import {
   getRepoFullNameFromUrl,
   getRepoNameFromUrl,
   getRepoColorIndex,
+  isDemoPath,
   withOpacity,
 } from '@/lib/utils';
 import { formatSize, computeComplexityBreakdown, computeEffort, formatEffort } from '@/lib/complexity';
+
 import { useTranslations, useLocale } from 'next-intl';
 
 function getReviewSummary(pr: PR) {
@@ -113,7 +116,18 @@ function AuthorAvatar({ login, avatarUrl }: { login: string; avatarUrl?: string 
   return <span className="rr-avatar" style={{ background: color }} title={login}>{initials}</span>;
 }
 
-export default function PRTable({ onOpenDrawer, loading }: { onOpenDrawer: (pr: PR) => void; loading?: boolean }) {
+export default function PRTable({
+  onOpenDrawer,
+  loading,
+  variant = 'default',
+  prData,
+}: {
+  onOpenDrawer: (pr: PR) => void;
+  loading?: boolean;
+  variant?: 'default' | 'dashboard';
+  prData?: PR[];
+}) {
+  const pathname = usePathname();
   const {
     allPRs,
     currentUser,
@@ -150,28 +164,19 @@ export default function PRTable({ onOpenDrawer, loading }: { onOpenDrawer: (pr: 
     details: '',
   };
 
-  const [pageSize, setPageSize] = useState(() => {
-    try {
-      const saved = localStorage.getItem('reviewradar-page-size');
-      const n = parseInt(saved || '25', 10);
-      return n >= 0 ? n : 25;
-    } catch { return 25; }
-  });
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const handlePageSize = (val: number) => {
-    setPageSize(val);
-    setCurrentPage(1);
-    try { localStorage.setItem('reviewradar-page-size', String(val)); } catch {}
-  };
+  const BATCH = 25;
+  const [visibleCount, setVisibleCount] = useState(BATCH);
+  const sentinelRef = useRef<HTMLTableRowElement | null>(null);
 
   const filteredPRs = useMemo(() => {
-    let prs = allPRs.filter((pr) => {
-      const repoUrl = pr.repository_url || pr.url;
-      if (!repoUrl || typeof repoUrl !== 'string') return false;
-      const repoName = getRepoFullNameFromUrl(repoUrl);
-      return selectedRepos.has(repoName);
-    });
+    let prs = prData
+      ? [...prData]
+      : allPRs.filter((pr) => {
+          const repoUrl = pr.repository_url || pr.url;
+          if (!repoUrl || typeof repoUrl !== 'string') return false;
+          const repoName = getRepoFullNameFromUrl(repoUrl);
+          return selectedRepos.has(repoName);
+        });
 
     if (currentFilter === 'owned') {
       prs = prs.filter((pr) => (pr.user?.login || '') === currentUser);
@@ -319,15 +324,29 @@ export default function PRTable({ onOpenDrawer, loading }: { onOpenDrawer: (pr: 
     }
 
     return prs;
-  }, [allPRs, currentUser, currentFilter, currentSort, activeFilters, selectedRepos, searchQuery, selectedUsers]);
+  }, [allPRs, currentUser, currentFilter, currentSort, activeFilters, selectedRepos, searchQuery, selectedUsers, prData]);
 
-  const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(filteredPRs.length / pageSize)) : 1;
-  useEffect(() => { if (currentPage > totalPages) setCurrentPage(totalPages); }, [totalPages, currentPage]);
-  const displayPRs = useMemo(() => {
-    if (pageSize <= 0) return filteredPRs;
-    const start = (currentPage - 1) * pageSize;
-    return filteredPRs.slice(start, start + pageSize);
-  }, [filteredPRs, currentPage, pageSize]);
+  useEffect(() => {
+    setVisibleCount(BATCH);
+  }, [filteredPRs.length]);
+
+  const displayPRs = useMemo(() => filteredPRs.slice(0, visibleCount), [filteredPRs, visibleCount]);
+  const hasMore = visibleCount < filteredPRs.length;
+
+  useEffect(() => {
+    if (!sentinelRef.current || !hasMore) return;
+    const el = sentinelRef.current;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setVisibleCount((prev) => Math.min(filteredPRs.length, prev + BATCH));
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [filteredPRs.length, hasMore]);
 
   const renderCell = useCallback((pr: PR, key: ColumnKey) => {
     const authorLogin = pr.user?.login || tc('unknown');
@@ -591,6 +610,8 @@ export default function PRTable({ onOpenDrawer, loading }: { onOpenDrawer: (pr: 
   }, [colWidths, columnOrder, updateTableWidth]);
 
   const beginResize = useCallback((e: React.MouseEvent, key: string) => {
+    // Demo interactions must not overwrite the real app's saved column widths.
+    const persistWidths = !isDemoPath(pathname);
     e.stopPropagation();
     e.preventDefault();
     const th = thRefs.current[key];
@@ -623,7 +644,7 @@ export default function PRTable({ onOpenDrawer, loading }: { onOpenDrawer: (pr: 
         }
       });
       setColWidths(widths);
-      localStorage.setItem('reviewradar-column-widths', JSON.stringify(widths));
+      if (persistWidths) localStorage.setItem('reviewradar-column-widths', JSON.stringify(widths));
       updateTableWidth();
 
       setTimeout(() => {
@@ -633,10 +654,10 @@ export default function PRTable({ onOpenDrawer, loading }: { onOpenDrawer: (pr: 
 
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
-  }, [columnOrder]);
+  }, [columnOrder, pathname]);
 
   return (
-    <div className="rr-table-wrap">
+    <div className={`rr-table-wrap ${variant === 'dashboard' ? 'rr-table-dashboard' : ''}`}>
       <div className="rr-desktop-table">
       <table ref={tableRef}>
         <thead>
@@ -698,115 +719,45 @@ export default function PRTable({ onOpenDrawer, loading }: { onOpenDrawer: (pr: 
               </td>
             </tr>
           ) : (
-            displayPRs.map((pr) => {
-              const authorLogin = pr.user?.login || tc('unknown');
-              const isOwned = authorLogin === currentUser;
-              const repoUrl = pr.repository_url || pr.url || '';
-              const fullRepoName = getRepoFullNameFromUrl(repoUrl);
-              const repoColorIdx = getRepoColorIndex(fullRepoName);
-              const rowCustomColor = repoColors[fullRepoName];
-              return (
-                <tr
-                  key={pr.id}
-                  className={`${isOwned ? 'owned-pr' : ''} ${rowCustomColor ? 'repo-bg-custom' : `repo-bg-${repoColorIdx}`}`}
-                  style={rowCustomColor ? {
-                    ['--repo-custom-bg' as any]: withOpacity(rowCustomColor, 0.04),
-                    ['--repo-custom-bg-hover' as any]: withOpacity(rowCustomColor, 0.07),
-                    outline: 'none',
-                  } : { outline: 'none' }}
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onOpenDrawer(pr);
-                    }
-                  }}
-                >
-                  {columnOrder.map((key) => renderCell(pr, key))}
+            <>
+              {displayPRs.map((pr) => {
+                const authorLogin = pr.user?.login || tc('unknown');
+                const isOwned = authorLogin === currentUser;
+                const repoUrl = pr.repository_url || pr.url || '';
+                const fullRepoName = getRepoFullNameFromUrl(repoUrl);
+                const repoColorIdx = getRepoColorIndex(fullRepoName);
+                const rowCustomColor = repoColors[fullRepoName];
+                return (
+                  <tr
+                    key={pr.id}
+                    className={`${isOwned ? 'owned-pr' : ''} ${rowCustomColor ? 'repo-bg-custom' : `repo-bg-${repoColorIdx}`}`}
+                    style={rowCustomColor ? {
+                      ['--repo-custom-bg' as any]: withOpacity(rowCustomColor, 0.04),
+                      ['--repo-custom-bg-hover' as any]: withOpacity(rowCustomColor, 0.07),
+                      outline: 'none',
+                    } : { outline: 'none' }}
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpenDrawer(pr);
+                      }
+                    }}
+                  >
+                    {columnOrder.map((key) => renderCell(pr, key))}
+                  </tr>
+                );
+              })}
+              {hasMore && (
+                <tr ref={sentinelRef}>
+                  <td colSpan={columnOrder.length} style={{ height: 1, padding: 0, border: 0 }} />
                 </tr>
-              );
-            })
+              )}
+            </>
           )}
         </tbody>
       </table>
 
-      {filteredPRs.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', fontSize: 12, borderTop: '0.5px solid var(--border-faint)', background: 'var(--surface)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {pageSize > 0 ? (
-              <span style={{ color: 'var(--muted)' }}>
-                {`${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, filteredPRs.length)} of ${filteredPRs.length}`}
-              </span>
-            ) : (
-              <span style={{ color: 'var(--muted)' }}>{`${filteredPRs.length} PRs`}</span>
-            )}
-            <span style={{ color: 'var(--border-faint)' }}>|</span>
-            <span style={{ color: 'var(--muted-dim)', fontSize: 11 }}>per page:</span>
-            {[10, 25, 50, 100, 0].map((n) => (
-              <button
-                key={n}
-                onClick={() => handlePageSize(n)}
-                style={{
-                  background: pageSize === n ? 'var(--cyan)' : 'transparent',
-                  color: pageSize === n ? '#fff' : 'var(--muted)',
-                  border: '0.5px solid', borderColor: pageSize === n ? 'var(--cyan)' : 'var(--border-faint)',
-                  borderRadius: 4, padding: '2px 8px', cursor: 'pointer', fontSize: 11,
-                  fontWeight: pageSize === n ? 600 : 400,
-                }}
-              >{n === 0 ? 'All' : n}</button>
-            ))}
-          </div>
-          {pageSize > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <button
-                disabled={currentPage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                aria-label={tc('previous')}
-                style={{
-                  background: 'transparent', border: '0.5px solid var(--border-faint)', borderRadius: 4,
-                  padding: '4px 10px', cursor: currentPage <= 1 ? 'default' : 'pointer',
-                  opacity: currentPage <= 1 ? 0.3 : 1, fontSize: 12, color: 'var(--muted)',
-                }}
-              >‹ Prev</button>
-              {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
-                let pageNum: number;
-                if (totalPages <= 7) {
-                  pageNum = i + 1;
-                } else if (currentPage <= 4) {
-                  pageNum = i + 1;
-                } else if (currentPage >= totalPages - 3) {
-                  pageNum = totalPages - 6 + i;
-                } else {
-                  pageNum = currentPage - 3 + i;
-                }
-                return (
-                  <button
-                    key={pageNum}
-                    onClick={() => setCurrentPage(pageNum)}
-                    style={{
-                      background: currentPage === pageNum ? 'var(--cyan)' : 'transparent',
-                      color: currentPage === pageNum ? '#fff' : 'var(--muted)',
-                      border: '0.5px solid', borderColor: currentPage === pageNum ? 'var(--cyan)' : 'transparent',
-                      borderRadius: 4, padding: '4px 8px', cursor: 'pointer', fontSize: 12,
-                      fontWeight: currentPage === pageNum ? 600 : 400, minWidth: 28, textAlign: 'center',
-                    }}
-                  >{pageNum}</button>
-                );
-              })}
-              <button
-                disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                aria-label={tc('next')}
-                style={{
-                  background: 'transparent', border: '0.5px solid var(--border-faint)', borderRadius: 4,
-                  padding: '4px 10px', cursor: currentPage >= totalPages ? 'default' : 'pointer',
-                  opacity: currentPage >= totalPages ? 0.3 : 1, fontSize: 12, color: 'var(--muted)',
-                }}
-              >Next ›</button>
-            </div>
-          )}
-        </div>
-      )}
       </div>{/* end rr-desktop-table */}
 
       {/* ── Mobile cards ── */}
@@ -912,27 +863,11 @@ export default function PRTable({ onOpenDrawer, loading }: { onOpenDrawer: (pr: 
             );
           })
         )}
-        {/* Mobile pagination */}
-        {filteredPRs.length > 0 && (
-          <div className="rr-mobile-pagination">
-            <span className="rr-mobile-page-info">
-              {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredPRs.length)} of {filteredPRs.length}
-            </span>
-            <div className="rr-mobile-page-btns">
-              <button
-                disabled={currentPage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="rr-mobile-page-btn"
-              >‹ Prev</button>
-              <button
-                disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="rr-mobile-page-btn"
-              >Next ›</button>
-            </div>
-          </div>
+        {hasMore && (
+          <div ref={sentinelRef} style={{ height: 1 }} />
         )}
       </div>
+
     </div>
   );
 }

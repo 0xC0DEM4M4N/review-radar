@@ -134,3 +134,9 @@ export function withOpacity(hex: string, opacity: number): string {
   if (!rgb) return hex;
   return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${opacity})`;
 }
+
+/** True when the current route is the interactive demo (`/{locale}/demo`).
+ *  Demo interactions must never persist user-facing settings. */
+export function isDemoPath(pathname: string | null | undefined): boolean {
+  return !!pathname && /\/demo\/?$/.test(pathname);
+}

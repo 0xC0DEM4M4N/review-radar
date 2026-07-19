@@ -1,5 +1,13 @@
 const API_BASE = '';
 
+/** Error thrown when the session/token is missing or rejected (HTTP 401). */
+export class AuthError extends Error {}
+
+/** Detect auth-failure messages that have crossed worker/thread boundaries as plain strings. */
+export function isAuthErrorMessage(message: string): boolean {
+  return /unauthorized|session has expired|re-enter your pat|rejected your token|log in again/i.test(message);
+}
+
 export let requestCount = 0;
 export function resetRequestCount() { requestCount = 0; }
 
@@ -85,7 +93,15 @@ export async function proxyGitHub(path: string): Promise<any> {
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401) throw new Error('Unauthorized — please log in with GitHub or set a PAT in Settings.');
+    if (res.status === 401) {
+      const serverMsg = typeof data.error === 'string' ? data.error : '';
+      const knownGeneric = /^(No session|Invalid session|No PAT configured)$/i.test(serverMsg);
+      throw new AuthError(
+        serverMsg && !knownGeneric
+          ? serverMsg
+          : 'Your session has expired. Please log in again or re-enter your PAT in Settings.'
+      );
+    }
     throw new Error(data.error || `GitHub proxy error ${res.status} for: ${path}`);
   }
   return res.json();

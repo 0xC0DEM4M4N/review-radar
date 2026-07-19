@@ -16,6 +16,17 @@ interface ColumnConfig {
   visible: boolean;
 }
 
+const SETTINGS_SECTIONS = [
+  { id: 'auth', labelKey: 'tabAuth' },
+  { id: 'repos', labelKey: 'tabRepos' },
+  { id: 'refresh', labelKey: 'tabRefresh' },
+  { id: 'theme', labelKey: 'tabTheme' },
+  { id: 'columns', labelKey: 'tabColumns' },
+  { id: 'export', labelKey: 'tabExport' },
+  { id: 'data', labelKey: 'tabData' },
+  { id: 'share', labelKey: 'tabShare' },
+] as const;
+
 function loadJSON<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
   try {
@@ -37,7 +48,14 @@ function saveJSON(key: string, value: unknown) {
 
 export default function SettingsPage() {
   const [mounted, setMounted] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>(SETTINGS_SECTIONS[0].id);
   const t = useTranslations('settings');
+
+  const scrollToSection = (id: string) => {
+    setActiveSection(id);
+    document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.history.replaceState(null, '', `#${id}`);
+  };
 
   // GitHub PAT
   const [pat, setPat] = useState('');
@@ -167,6 +185,39 @@ export default function SettingsPage() {
 
     setIsLight(isLightTheme());
   }, []);
+
+  // Highlight the tab of the section currently in view
+  useEffect(() => {
+    if (!mounted) return;
+
+    // If URL has a hash, scroll to that section
+    const hash = window.location.hash.replace('#', '');
+    if (hash && SETTINGS_SECTIONS.some((s) => s.id === hash)) {
+      const el = document.getElementById(`settings-${hash}`);
+      if (el) {
+        setActiveSection(hash);
+        el.scrollIntoView({ block: 'start' });
+      }
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const id = entry.target.id.replace('settings-', '');
+            setActiveSection(id);
+            window.history.replaceState(null, '', `#${id}`);
+          }
+        }
+      },
+      { rootMargin: '-80px 0px -70% 0px' }
+    );
+    for (const { id } of SETTINGS_SECTIONS) {
+      const el = document.getElementById(`settings-${id}`);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [mounted]);
 
   // Save handlers
   const savePat = async () => {
@@ -482,7 +533,7 @@ export default function SettingsPage() {
 
   if (!mounted) {
     return (
-      <Layout>
+      <Layout headerLabel={t('title')}>
         <div className="flex items-center justify-center h-full">
           <div className="text-muted">{t('loading')}</div>
         </div>
@@ -491,13 +542,33 @@ export default function SettingsPage() {
   }
 
   return (
-    <Layout>
+    <Layout headerLabel={t('title')}>
     <div className="px-6 py-8">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-cyan">{t('title')}</h1>
+      {/* Section tabs — sticky horizontal menu that scrolls to each section */}
+      <div className="sticky top-0 z-40 -mx-6 -mt-8 border-b border-border-faint bg-ink px-6">
+        <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto py-2" aria-label={t('title')}>
+          {SETTINGS_SECTIONS.map(({ id, labelKey }) => (
+            <button
+              key={id}
+              onClick={() => scrollToSection(id)}
+              aria-current={activeSection === id}
+              className={`shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium transition ${
+                activeSection === id
+                  ? 'bg-cyan-dim text-cyan'
+                  : 'text-muted hover:bg-ink-light hover:text-text-primary'
+              }`}
+            >
+              {t(labelKey)}
+            </button>
+          ))}
+        </nav>
+      </div>
 
+      <div className="mx-auto max-w-3xl space-y-6 pt-6">
+      
         {/* GitHub Authentication */}
-        <section className="rounded-xl border border-border-faint bg-surface p-5">
+        <section id="settings-auth" className="scroll-mt-24 rounded-xl border border-border-faint bg-surface p-5">
+          <p className="mb-4 text-sm text-text-secondary">{t('patDesc')}</p>
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted">
             {t('patTitle')}
           </h2>
@@ -544,8 +615,11 @@ export default function SettingsPage() {
           )}
         </section>
 
+        <hr className="border-border-faint" />
+
         {/* Saved Repositories */}
-        <section className="rounded-xl border border-border-faint bg-surface p-5">
+        <section id="settings-repos" className="scroll-mt-24 rounded-xl border border-border-faint bg-surface p-5">
+          <p className="mb-4 text-sm text-text-secondary">{t('reposDesc')}</p>
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted">
             {t('reposTitle')}
           </h2>
@@ -629,8 +703,11 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        <hr className="border-border-faint" />
+
         {/* Auto Refresh & Notifications */}
-        <section className="rounded-xl border border-border-faint bg-surface p-5">
+        <section id="settings-refresh" className="scroll-mt-24 rounded-xl border border-border-faint bg-surface p-5">
+          <p className="mb-4 text-sm text-text-secondary">{t('refreshDesc')}</p>
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted">
             {t('autoRefreshTitle')}
           </h2>
@@ -670,8 +747,11 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        <hr className="border-border-faint" />
+
         {/* Theme */}
-        <section className="rounded-xl border border-border-faint bg-surface p-5">
+        <section id="settings-theme" className="scroll-mt-24 rounded-xl border border-border-faint bg-surface p-5">
+          <p className="mb-4 text-sm text-text-secondary">{t('themeDesc')}</p>
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted">{t('themeTitle')}</h2>
           <div className="flex gap-2">
             <button
@@ -697,8 +777,11 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        <hr className="border-border-faint" />
+
         {/* Table Columns */}
-        <section className="rounded-xl border border-border-faint bg-surface p-5">
+        <section id="settings-columns" className="scroll-mt-24 rounded-xl border border-border-faint bg-surface p-5">
+          <p className="mb-4 text-sm text-text-secondary">{t('columnsDesc')}</p>
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted">
             {t('columnsTitle')}
           </h2>
@@ -746,8 +829,11 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        <hr className="border-border-faint" />
+
         {/* Export / Import Configuration */}
-        <section className="rounded-xl border border-border-faint bg-surface p-5">
+        <section id="settings-export" className="scroll-mt-24 rounded-xl border border-border-faint bg-surface p-5">
+          <p className="mb-4 text-sm text-text-secondary">{t('exportSectionDesc')}</p>
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted">
             {t('exportTitle')}
           </h2>
@@ -817,8 +903,11 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        <hr className="border-border-faint" />
+
         {/* Data Management */}
-        <section className="rounded-xl border border-border-faint bg-surface p-5">
+        <section id="settings-data" className="scroll-mt-24 rounded-xl border border-border-faint bg-surface p-5">
+          <p className="mb-4 text-sm text-text-secondary">{t('dataDesc')}</p>
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted">
             {t('dataManagementTitle')}
           </h2>
@@ -844,11 +933,14 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        <hr className="border-border-faint" />
+
         {/* Share */}
-        <section className="rounded-xl border border-border-faint bg-surface p-5">
-          <p className="mb-4 text-sm text-text-secondary">
+        <section id="settings-share" className="scroll-mt-24 rounded-xl border border-border-faint bg-surface p-5">
+          <p className="mb-4 text-sm text-text-secondary">{t('shareDesc')}</p>
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted">
             {t('shareTitle')}
-          </p>
+          </h2>
           <div className="flex flex-wrap gap-2.5">
             <a href={`https://wa.me/?text=${encodeURIComponent('Check out ReviewRadar - a GitHub PR dashboard: https://reviewradar.tech')}`}
               target="_blank" rel="noopener noreferrer"

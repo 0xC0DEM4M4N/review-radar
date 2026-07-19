@@ -25,12 +25,6 @@ export default function TopNav() {
     return () => window.removeEventListener('themechange', handler);
   }, []);
 
-  const toggleTheme = () => {
-    const next = !isLight;
-    setIsLight(next);
-    setThemePreference(next ? 'light' : 'dark');
-  };
-
   const navBg = isLight ? 'rgba(255, 255, 255, 0.85)' : 'rgba(6, 14, 22, 0.85)';
   const linkColor = isLight ? 'rgba(15, 23, 42, 0.5)' : 'rgba(255, 255, 255, 0.5)';
   const linkHoverColor = isLight ? 'var(--text-primary)' : 'var(--text-primary)';
@@ -55,8 +49,7 @@ export default function TopNav() {
         WebkitBackdropFilter: 'blur(12px)',
       }}
     >
-      <Link href={`/${locale}`} className="flex items-center gap-2.5 no-underline">
-        <img className="h-7 w-7 shrink-0" src="/assets/logo.svg" alt="ReviewRadar" />
+      <Link href={`/${locale}`} className="no-underline">
         <span className="rr-topnav-logo font-mono text-[15px] font-bold tracking-tight text-text-primary">
           {t('logoReview')}<span style={{ color: 'var(--cyan)' }}>{t('logoRadar')}</span>
         </span>
@@ -77,7 +70,7 @@ export default function TopNav() {
       {!pathname?.startsWith(`/${locale}/dashboard`) && (
         <Link
           href={`/${locale}/dashboard`}
-          className="rr-topnav-dashboard-btn inline-flex items-center gap-1.5 rounded-full border-none font-mono text-xs font-bold no-underline transition-opacity duration-150"
+          className="rr-topnav-dashboard-btn inline-flex items-center gap-1.5 rounded-xl border-none font-mono text-xs font-bold no-underline transition-opacity duration-150"
           style={{ background: 'var(--cyan)', color: 'var(--ink-light)', padding: '8px 20px' }}
         >
           {t('openDashboard')}
@@ -85,18 +78,29 @@ export default function TopNav() {
       )}
       <LanguageSwitcher />
       <button
-        onClick={toggleTheme}
-        className="cursor-pointer rounded-full border font-mono text-[11px] transition-colors"
-        style={{
-          borderColor: 'var(--border-subtle)',
-          background: 'transparent',
-          color: 'var(--muted)',
-          padding: '7px 12px',
-        }}
-        title={isLight ? t('lightModeTooltip') : t('darkModeTooltip')}
-        aria-label={isLight ? t('lightModeTooltip') : t('darkModeTooltip')}
+        onClick={() => setThemePreference(isLight ? 'dark' : 'light')}
+        className="ml-2 transition-colors hover:text-text-primary"
+        style={{ color: linkColor }}
+        title={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
+        aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
       >
-        {isLight ? t('themeLight') : t('themeDark')}
+        {isLight ? (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        ) : (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="5" />
+            <line x1="12" y1="1" x2="12" y2="3" />
+            <line x1="12" y1="21" x2="12" y2="23" />
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+            <line x1="1" y1="12" x2="3" y2="12" />
+            <line x1="21" y1="12" x2="23" y2="12" />
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+          </svg>
+        )}
       </button>
       <a
         href="https://github.com/0xC0DEM4M4N/review-radar"
