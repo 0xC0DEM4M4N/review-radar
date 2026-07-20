@@ -98,6 +98,8 @@
     "selling5Desc": "Śledź każde repozytorium, które Cię interesuje, z jednego panelu. Przestań przełączać się między kartami GitHub. Twoje PR, zagregowane, posortowane i przefiltrowane.",
     "selling6Title": "Radar na żywo. Auto-odświeżanie.",
     "selling6Desc": "Lista PR aktualizuje się automatycznie z konfigurowalnym timerem. Powiadomienia przeglądarkowe o zatwierdzeniach, komentarzach i nieudanych budowaniach. Pozostań w flow, nie przegap żadnej zmiany.",
+    "selling7Title": "Wizualizacja Radarowa",
+    "selling7Desc": "Zobacz każdy otwarty PR na pierwszy rzut oka: kąt pokazuje złożoność, odległość od środka wiek, rozmiar pokazuje rozmiar diffa, a wypełnienie pokazuje, co wymaga Twojego review. Zablokowane PR mają czerwoną przerywaną obramówkę.",
     "problemsLabel": "Problemy, które rozwiązuje ReviewRadar",
     "problemsTitle": "Sześć scenariuszy. Jeden panel.",
     "problem1Title": "Niewidoczna Refaktoryzacja",
@@ -330,7 +332,17 @@
     "step10BurnoutRisk2": "🟡 Podwyższony: 5-10 oczekujących recenzji LUB 50-100 punktów złożoności",
     "step10BurnoutRisk3": "🔴 Krytyczny: > 10 oczekujących recenzji LUB > 100 punktów złożoności",
     "step10BurnoutNote": "Dlaczego brak korekty złożoności?: Złożoność jest wyświetlana obok liczby oczekujących, ale nie zastępuje poziomu ryzyka — recenzent z 3 bardzo złożonymi PR (średnia 90) nadal ma zdrową objętość. Próg złożoności (100 punktów) jest skalibrowany tak, aby 2-3 bardzo duże PR podniosły ryzyko, podczas gdy wiele małych pozostaje zdrowych.",
-    "step10BurnoutSuggestion": "Dla krytycznych recenzentów raport sugeruje równoważenie obciążenia. Na przykład: 'Alicja ma 15 oczekujących recenzji (średnia złożoność 68). Rozważ równoważenie obciążenia, aby zmniejszyć ryzyko pośpiesznych recenzji.'"
+    "step10BurnoutSuggestion": "Dla krytycznych recenzentów raport sugeruje równoważenie obciążenia. Na przykład: 'Alicja ma 15 oczekujących recenzji (średnia złożoność 68). Rozważ równoważenie obciążenia, aby zmniejszyć ryzyko pośpiesznych recenzji.'",
+    "step11Title": "11. Jak czytać Radar",
+    "step11Description": "Strona Radar zamienia Twoją kolejkę PR w jeden wykres biegunowy, dzięki czemu możesz dostrzec pilność, odpowiedzialność i ryzyko bez czytania każdego wiersza.",
+    "step11PositionTitle": "Pozycja",
+    "step11PositionDesc": "Kąt umieszcza każdy PR w sektorze złożoności: Niska, Średnia lub Wysoka. Odległość od środka pokazuje wiek — starsze PR zbliżają się do środka, świeższe siedzą bliżej brzegu. Skala jest względna do przefiltrowanych danych, z pierścieniami odniesienia dla 1 dnia, 1 tygodnia i 2 tygodni.",
+    "step11SizeTitle": "Rozmiar",
+    "step11SizeDesc": "Średnica kropki zależy od rozmiaru diffa (zmienione linie plus liczba plików). Większa kropka oznacza większy kawałek do review.",
+    "step11FillTitle": "Stan wypełnienia",
+    "step11FillDesc": "Pełna, świecąca kropka w kolorze cyan oznacza, że PR wymaga Twojego review. Pusty pierścień oznacza brak natychmiastowej akcji z Twojej strony. Przerywany czerwony pierścień oznacza, że PR jest zablokowany — zażądano zmian, build się wysypał lub jest konflikt scalania.",
+    "step11FiltersTitle": "Filtry",
+    "step11FiltersDesc": "Użyj filtrów statusu, aby skupić się na Moje, Wymaga uwagi, Wymaga mojego review, Zatwierdzone, Zablokowane, Niezablokowane, Starsze niż tydzień lub Wysoka złożoność. Użyj selektora repozytoriów, aby ograniczyć radar do repozytoriów, na których Ci zależy."
   },
   "historical": {
     "title": "Dane historyczne",
@@ -495,7 +507,17 @@
     "burnoutElevated": "Podwyższone",
     "burnoutCritical": "Krytyczne",
     "burnoutSuggestion": "Sugestia",
-    "burnoutNoData": "Wszyscy recenzenci mają zdrowe obciążenie"
+    "burnoutNoData": "Wszyscy recenzenci mają zdrowe obciążenie",
+    "visualisationTitle": "Radar",
+    "visualisationFilterAll": "Wszystkie",
+    "visualisationFilterMine": "Moje",
+    "visualisationFilterNeedsAttention": "Wymaga uwagi",
+    "visualisationFilterNeedsReview": "Potrzebuje mojej recenzji",
+    "visualisationFilterNotBlocked": "Nie zablokowane",
+    "visualisationFilterOlderThanWeek": "Starsze niż tydzień",
+    "visualisationFilterHighComplexity": "Wysoka złożoność",
+    "visualisationLegend": "Na radarze",
+    "visualisationScanning": "skanowanie {count} PR{count, plural, one {} other {ów}}"
   },
   "onboarding": {
     "stepNames": [
@@ -648,7 +670,9 @@
       "reports": "Raporty",
       "historicalData": "Dane historyczne",
       "settings": "Ustawienia",
-      "workflows": "Workflows"
+      "workflows": "Workflows",
+      "visualisation": "Wizualizacja",
+      "guide": "Przewodnik"
     },
     "topnav": {
       "logoReview": "Review",

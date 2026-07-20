@@ -98,6 +98,8 @@
     "selling5Desc": "Theo dõi mọi kho lưu trữ bạn quan tâm từ một bảng điều khiển. Ngừng chuyển đổi tab GitHub. PR của bạn, được tổng hợp, sắp xếp và lọc.",
     "selling6Title": "Radar Trực Tiếp. Tự Động Làm Mới.",
     "selling6Desc": "Danh sách PR tự cập nhật với bộ hẹn giờ có thể cấu hình. Thông báo trình duyệt cho phê duyệt, bình luận và bản dựng thất bại. Giữ nhịp, không bao giờ bỏ lỡ thay đổi.",
+    "selling7Title": "Biểu Đồ Radar",
+    "selling7Desc": "Nhìn thấy mọi PR đang mở trong tích tắc: góc cho biết độ phức tạp, khoảng cách từ tâm cho biết tuổi, kích thước cho biết kích thước diff, và trạng thái tô cho biết điều gì cần bạn review. PR bị chặn có viền đỏ đứt nét.",
     "problemsLabel": "Các vấn đề ReviewRadar giải quyết",
     "problemsTitle": "Sáu kịch bản. Một bảng điều khiển.",
     "problem1Title": "Bản Tái Cấu Trúc Vô Hình",
@@ -330,7 +332,17 @@
     "step10BurnoutRisk2": "🟡 Cao: 5-10 review đang chờ HOẶC 50-100 điểm độ phức tạp",
     "step10BurnoutRisk3": "🔴 Nghiêm trọng: > 10 review đang chờ HOẶC > 100 điểm độ phức tạp",
     "step10BurnoutNote": "Tại sao không điều chỉnh độ phức tạp?: Độ phức tạp được hiển thị cùng số lượng đang chờ nhưng không ghi đè mức rủi ro — người review có 3 PR rất phức tạp (TB 90) vẫn ở khối lượng khỏe mạnh. Ngưỡng độ phức tạp (100 điểm) được hiệu chỉnh để 2-3 PR rất lớn sẽ nâng rủi ro, trong khi nhiều PR nhỏ vẫn khỏe mạnh.",
-    "step10BurnoutSuggestion": "Cho người review ở mức nghiêm trọng, báo cáo đề xuất cân bằng tải. Ví dụ: 'Alice có 15 PR đang chờ review (độ phức tạp TB 68). Hãy cân bằng tải để giảm rủi ro review vội vàng.'"
+    "step10BurnoutSuggestion": "Cho người review ở mức nghiêm trọng, báo cáo đề xuất cân bằng tải. Ví dụ: 'Alice có 15 PR đang chờ review (độ phức tạp TB 68). Hãy cân bằng tải để giảm rủi ro review vội vàng.'",
+    "step11Title": "11. Cách Đọc Radar",
+    "step11Description": "Trang Radar biến hàng đợi PR của bạn thành một biểu đồ cực duy nhất để bạn phát hiện mức độ khẩn cấp, quyền sở hữu và rủi ro mà không cần đọc từng dòng.",
+    "step11PositionTitle": "Vị trí",
+    "step11PositionDesc": "Góc đặt mỗi PR vào một phần độ phức tạp: Thấp, Trung bình hoặc Cao. Khoảng cách từ tâm cho biết tuổi — PR cũ hơn trôi vào trong, PR mới hơn nằm gần vành. Thang đo tương đối với dữ liệu đã lọc, với các vòng tham chiếu cho 1 ngày, 1 tuần và 2 tuần.",
+    "step11SizeTitle": "Kích thước",
+    "step11SizeDesc": "Đường kính chấm phụ thuộc vào kích thước diff (số dòng thay đổi cộng số lượng tệp). Chấm càng lớn nghĩa là phần review càng lớn.",
+    "step11FillTitle": "Trạng thái tô",
+    "step11FillDesc": "Một chấm màu cyan đặc và phát sáng có nghĩa là PR cần bạn review. Một vòng rỗng có nghĩa là không có hành động ngay lập tức từ phía bạn. Một vòng đứt nét màu đỏ có nghĩa là PR bị chặn — yêu cầu thay đổi, bản dựng thất bại hoặc xung đột gộp.",
+    "step11FiltersTitle": "Bộ lọc",
+    "step11FiltersDesc": "Sử dụng bộ lọc trạng thái để tập trung vào Củatôi, Cần chú ý, Cần tôi review, Đã phê duyệt, Bị chặn, Không bị chặn, Cũ hơn một tuần hoặc Độ phức tạp cao. Sử dụng bộ chọn kho lưu trữ để thu hẹp radar chỉ còn các kho bạn quan tâm."
   },
   "historical": {
     "title": "Dữ Liệu Lịch Sử",
@@ -495,7 +507,17 @@
     "burnoutElevated": "Cao",
     "burnoutCritical": "Nghiêm trọng",
     "burnoutSuggestion": "Gợi ý",
-    "burnoutNoData": "Tất cả người review đều có khối lượng công việc khỏe mạnh"
+    "burnoutNoData": "Tất cả người review đều có khối lượng công việc khỏe mạnh",
+    "visualisationTitle": "Radar",
+    "visualisationFilterAll": "Tất cả",
+    "visualisationFilterMine": "Của tôi",
+    "visualisationFilterNeedsAttention": "Cần chú ý",
+    "visualisationFilterNeedsReview": "Cần tôi review",
+    "visualisationFilterNotBlocked": "Không bị chặn",
+    "visualisationFilterOlderThanWeek": "Cũ hơn một tuần",
+    "visualisationFilterHighComplexity": "Độ phức tạp cao",
+    "visualisationLegend": "Trên radar",
+    "visualisationScanning": "đang quét {count} PR"
   },
   "onboarding": {
     "stepNames": [
@@ -648,7 +670,9 @@
       "reports": "Báo cáo",
       "historicalData": "Dữ Liệu Lịch Sử",
       "settings": "Cài đặt",
-      "workflows": "Workflows"
+      "workflows": "Workflows",
+      "visualisation": "Trực Quan Hóa",
+      "guide": "Hướng dẫn"
     },
     "topnav": {
       "logoReview": "Review",

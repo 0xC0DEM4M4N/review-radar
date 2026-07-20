@@ -158,6 +158,19 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               <h3 className="mb-2.5 font-mono text-sm font-bold text-text-primary">{t('selling6Title')}</h3>
               <p className="text-sm leading-relaxed text-white/45">{t('selling6Desc')}</p>
             </div>
+            {/* Selling 7 */}
+            <div className="relative overflow-hidden rounded-2xl border border-border-faint bg-surface p-7 transition-all duration-200 hover:border-cyan/20 hover:bg-cyan/[0.03]">
+              <div className="absolute left-0 top-0 h-full w-[2px] bg-cyan/60"></div>
+              <div className="mb-[18px] flex h-10 w-10 items-center justify-center rounded-[10px] border border-cyan-mid bg-cyan-dim">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                  <circle cx="10" cy="10" r="7" stroke="#22d3ee" strokeWidth="1.4" />
+                  <path d="M10 4 L10 10 L15 13" stroke="#22d3ee" strokeWidth="1.4" strokeLinecap="round" />
+                  <circle cx="10" cy="10" r="1.5" fill="#22d3ee" />
+                </svg>
+              </div>
+              <h3 className="mb-2.5 font-mono text-sm font-bold text-text-primary">{t('selling7Title')}</h3>
+              <p className="text-sm leading-relaxed text-white/45">{t('selling7Desc')}</p>
+            </div>
           </div>
         </section>
 

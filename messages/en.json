@@ -98,6 +98,8 @@
     "selling5Desc": "Track every repo you care about from a single dashboard. Stop context-switching between GitHub tabs. Your PRs, aggregated, sorted, and filtered.",
     "selling6Title": "Live Radar. Auto-Refresh.",
     "selling6Desc": "PR list updates itself on a configurable timer. Browser notifications for approvals, comments, and build failures. Stay in flow, never miss a change.",
+    "selling7Title": "Radar Visualisation",
+    "selling7Desc": "See every open PR at a glance: angle shows complexity, distance from the centre shows age, size shows diff size, and fill state shows what needs your review. Blocked PRs get a red dashed ring.",
     "problemsLabel": "Problems ReviewRadar solves",
     "problemsTitle": "Six scenarios. One dashboard.",
     "problem1Title": "The Invisible Refactor",
@@ -331,7 +333,17 @@
     "step10BurnoutRisk2": "🟡 Elevated: 5-10 pending reviews OR 50-100 total complexity points",
     "step10BurnoutRisk3": "🔴 Critical: > 10 pending reviews OR > 100 total complexity points",
     "step10BurnoutNote": "Why no complexity adjustment?: Complexity is shown alongside pending count but does not override the risk level — a reviewer with 3 highly complex PRs (avg 90) is still at healthy volume. The complexity threshold (100 points) is calibrated so that 2-3 very large PRs will elevate the risk, while many small ones stay healthy.",
-    "step10BurnoutSuggestion": "For critical reviewers, the report suggests load-balancing. For example: 'Alice has 15 pending reviews (avg complexity 68). Consider load-balancing to reduce risk of rushed reviews.'"
+    "step10BurnoutSuggestion": "For critical reviewers, the report suggests load-balancing. For example: 'Alice has 15 pending reviews (avg complexity 68). Consider load-balancing to reduce risk of rushed reviews.'",
+    "step11Title": "11. How to Read the Radar",
+    "step11Description": "The Radar page turns your PR queue into a single polar plot so you can spot urgency, ownership, and risk without reading every row.",
+    "step11PositionTitle": "Position",
+    "step11PositionDesc": "Angle places each PR in a complexity sector: Low, Medium, or High. Distance from the centre shows age — older PRs drift inward, fresher PRs sit toward the rim. The scale is relative to the filtered data, with reference rings for 1 day, 1 week, and 2 weeks.",
+    "step11SizeTitle": "Size",
+    "step11SizeDesc": "Dot diameter is driven by diff size (lines changed plus file count). A bigger dot means a bigger review bite.",
+    "step11FillTitle": "Fill State",
+    "step11FillDesc": "A solid, glowing cyan dot means the PR needs your review. A hollow ring means no immediate action from you. A dashed red ring means the PR is blocked — changes requested, failing build, or merge conflict.",
+    "step11FiltersTitle": "Filters",
+    "step11FiltersDesc": "Use the status filters to focus on Mine, Needs Attention, Needs my review, Approved, Blocked, Not blocked, Older than a week, or High complexity. Use the repo selector to narrow the radar to the repositories you care about."
   },
   "historical": {
     "title": "Historical Data",
@@ -493,7 +505,17 @@
     "burnoutPRs": "PRs",
     "burnoutAvgComplexity": "Avg complexity",
     "burnoutTotalLoad": "Total pending effort: {load} across {count} devs",
-    "burnoutNoData": "No pending reviews"
+    "burnoutNoData": "No pending reviews",
+    "visualisationTitle": "Radar",
+    "visualisationFilterAll": "All",
+    "visualisationFilterMine": "Mine",
+    "visualisationFilterNeedsAttention": "Needs Attention",
+    "visualisationFilterNeedsReview": "Needs my review",
+    "visualisationFilterNotBlocked": "Not blocked",
+    "visualisationFilterOlderThanWeek": "Older than a week",
+    "visualisationFilterHighComplexity": "High complexity",
+    "visualisationLegend": "On Radar",
+    "visualisationScanning": "scanning {count} PR{count, plural, one {} other {s}}"
   },
   "onboarding": {
     "stepNames": [
@@ -648,7 +670,9 @@
       "reports": "Reports",
       "historicalData": "Historical Data",
       "settings": "Settings",
-      "workflows": "Workflows"
+      "workflows": "Workflows",
+      "visualisation": "Visualisation",
+      "guide": "Guide"
     },
     "topnav": {
       "logoReview": "Review",

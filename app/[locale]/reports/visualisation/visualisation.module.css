@@ -1,0 +1,29 @@
+.sweepLine {
+  animation: sweep 7s linear infinite;
+  transform-origin: 300px 300px;
+  opacity: 0.55;
+}
+
+@keyframes sweep {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.blipGroup {
+  transition: opacity 0.2s ease;
+}
+
+.blipGroup:hover {
+  opacity: 1 !important;
+}
+
+.ripple {
+  animation: ripple 2.4s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes ripple {
+  from { transform: scale(1); opacity: 0.5; }
+  to { transform: scale(2.1); opacity: 0; }
+}

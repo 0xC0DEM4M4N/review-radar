@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { isLightTheme, setThemePreference } from "@/lib/theme";
 
@@ -62,6 +62,30 @@ function ClockHistoryIcon({ className }: { className?: string }) {
       <line x1="12" y1="13" x2="14.5" y2="13" />
       <path d="M12 3a9 9 0 0 0-9 9" />
       <polyline points="5 7 3 12 8 10" />
+    </svg>
+  );
+}
+
+function GuideIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="16" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12.01" y2="8" />
+    </svg>
+  );
+}
+
+function RadarIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="4" />
+      <line x1="12" y1="2" x2="12" y2="6" />
+      <line x1="12" y1="18" x2="12" y2="22" />
+      <line x1="2" y1="12" x2="6" y2="12" />
+      <line x1="18" y1="12" x2="22" y2="12" />
+      <line x1="12" y1="12" x2="22" y2="4" strokeWidth="2.5" opacity="0.9" />
     </svg>
   );
 }
@@ -126,13 +150,26 @@ export default function Sidebar() {
     { label: t('dashboard'), href: `/${locale}/dashboard`, icon: HomeIcon },
     { label: t('workflows'), href: `/${locale}/workflows`, icon: GitMergeIcon },
     { label: t('reports'), href: `/${locale}/reports`, icon: ChartBarIcon },
+    { label: t('visualisation'), href: `/${locale}/reports/visualisation`, icon: RadarIcon },
     { label: t('historicalData'), href: `/${locale}/historical-data`, icon: ClockHistoryIcon },
   ];
 
-  const isActive = (href: string) => {
-    const itemPath = href.replace(localeRegex, '');
-    return pathnameWithoutLocale === itemPath || pathnameWithoutLocale?.startsWith(itemPath + '/');
-  };
+  const activeHref = useMemo(() => {
+    const candidates = [...topItems.map((i) => i.href), `/${locale}/settings`, `/${locale}/guide`];
+    let bestHref: string | null = null;
+    let bestPath = '';
+    for (const href of candidates) {
+      const itemPath = href.replace(localeRegex, '');
+      const match = pathnameWithoutLocale === itemPath || pathnameWithoutLocale?.startsWith(itemPath + '/');
+      if (match && itemPath.length >= bestPath.length) {
+        bestPath = itemPath;
+        bestHref = href;
+      }
+    }
+    return bestHref;
+  }, [topItems, pathnameWithoutLocale, locale, localeRegex]);
+
+  const isActive = (href: string) => activeHref === href;
 
   return (
     <aside
@@ -203,8 +240,44 @@ export default function Sidebar() {
         </button>
 
         {(() => {
+          const guideHref = `/${locale}/guide`;
+          const guideActive = activeHref === guideHref;
+          return (
+            <Link
+              href={guideHref}
+              className="group relative flex h-9 w-full items-center justify-center transition"
+              title={t('guide')}
+              aria-current={guideActive ? 'page' : undefined}
+            >
+              {guideActive && (
+                <>
+                  <span
+                    className="absolute left-0 top-1/2 z-10 h-7 w-1 -translate-y-1/2 rounded-r"
+                    style={{
+                      background: ACCENT,
+                      boxShadow: '0 0 12px rgba(34, 211, 238, 0.7)',
+                    }}
+                  />
+                  <span
+                    className="absolute inset-x-2 inset-y-0 rounded-lg"
+                    style={{ background: 'rgba(255,255,255,0.12)' }}
+                  />
+                </>
+              )}
+              <GuideIcon
+                className={`relative z-10 transition ${
+                  guideActive
+                    ? 'text-[#fff] drop-shadow-[0_0_6px_rgba(34,211,238,0.6)]'
+                    : 'text-[#fff] opacity-90 group-hover:opacity-100'
+                }`}
+              />
+            </Link>
+          );
+        })()}
+
+        {(() => {
           const settingsHref = `/${locale}/settings`;
-          const active = isActive(settingsHref);
+          const active = activeHref === settingsHref;
           return (
             <Link
               href={settingsHref}

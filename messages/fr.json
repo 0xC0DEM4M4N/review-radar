@@ -98,6 +98,8 @@
     "selling5Desc": "Suivez chaque dépôt qui compte depuis un seul tableau de bord. Arrêtez de changer de contexte entre les onglets GitHub. Vos PRs, agrégées, triées et filtrées.",
     "selling6Title": "Radar en direct. Auto-actualisation.",
     "selling6Desc": "La liste des PR se met à jour automatiquement avec une minuterie configurable. Notifications navigateur pour les approbations, commentaires et échecs de build. Restez dans le flow, ne manquez jamais un changement.",
+    "selling7Title": "Visualisation Radar",
+    "selling7Desc": "Aperçu de chaque PR ouverte : l'angle indique la complexité, la distance au centre l'ancienneté, la taille la taille du diff, et le remplissage ce qui nécessite votre review. Les PR bloquées ont un anneau rouge en pointillés.",
     "problemsLabel": "Problèmes que ReviewRadar résout",
     "problemsTitle": "Six scénarios. Un seul tableau de bord.",
     "problem1Title": "Le Refactoring Invisible",
@@ -330,7 +332,17 @@
     "step10BurnoutRisk2": "🟡 Élevé : 5-10 révisions en attente OU 50-100 points de complexité totale",
     "step10BurnoutRisk3": "🔴 Critique : > 10 révisions en attente OU > 100 points de complexité totale",
     "step10BurnoutNote": "Pourquoi pas d'ajustement de complexité ? : La complexité est affichée avec le nombre de révisions en attente mais ne remplace pas le niveau de risque — un réviseur avec 3 PRs très complexes (moyenne 90) reste à volume sain. Le seuil de complexité (100 points) est calibré pour que 2-3 très grosses PRs élèvent le risque, tandis que beaucoup de petites PRs restent saines.",
-    "step10BurnoutSuggestion": "Pour les réviseurs critiques, le rapport suggère un rééquilibrage de charge. Par exemple : 'Alice a 15 révisions en attente (complexité moyenne 68). Envisagez un rééquilibrage pour réduire le risque de révisions précipitées.'"
+    "step10BurnoutSuggestion": "Pour les réviseurs critiques, le rapport suggère un rééquilibrage de charge. Par exemple : 'Alice a 15 révisions en attente (complexité moyenne 68). Envisagez un rééquilibrage pour réduire le risque de révisions précipitées.'",
+    "step11Title": "11. Comment lire le Radar",
+    "step11Description": "La page Radar transforme votre file de PR en un graphique polaire unique pour repérer l'urgence, la responsabilité et le risque sans lire chaque ligne.",
+    "step11PositionTitle": "Position",
+    "step11PositionDesc": "L'angle place chaque PR dans un secteur de complexité : Faible, Moyenne ou Élevée. La distance au centre indique l'ancienneté — les PR plus vieilles se rapprochent du centre, les plus récentes restent vers le bord. L'échelle est relative aux données filtrées, avec des anneaux de référence pour 1 jour, 1 semaine et 2 semaines.",
+    "step11SizeTitle": "Taille",
+    "step11SizeDesc": "Le diamètre du point dépend de la taille du diff (lignes modifiées plus nombre de fichiers). Un point plus gros signifie une review plus lourde.",
+    "step11FillTitle": "État de remplissage",
+    "step11FillDesc": "Un point cyan plein et lumineux signifie que la PR nécessite votre review. Un anneau vide signifie qu'aucune action immédiate de votre part n'est requise. Un anneau rouge en pointillés signifie que la PR est bloquée — modifications demandées, build en échec ou conflit de fusion.",
+    "step11FiltersTitle": "Filtres",
+    "step11FiltersDesc": "Utilisez les filtres d'état pour vous concentrer sur Les miennes, Nécessite attention, Nécessite ma review, Approuvées, Bloquées, Non bloquées, Plus vieilles qu'une semaine ou Haute complexité. Utilisez le sélecteur de dépôts pour restreindre le radar aux dépôts qui vous intéressent."
   },
   "historical": {
     "title": "Données historiques",
@@ -492,7 +504,17 @@
     "burnoutPRs": "PRs",
     "burnoutAvgComplexity": "Complexité moyenne",
     "burnoutTotalLoad": "Effort total en attente : {load} pour {count} développeurs",
-    "burnoutNoData": "Aucune révision en attente"
+    "burnoutNoData": "Aucune révision en attente",
+    "visualisationTitle": "Radar",
+    "visualisationFilterAll": "Tout",
+    "visualisationFilterMine": "Les miens",
+    "visualisationFilterNeedsAttention": "Attention nécessaire",
+    "visualisationFilterNeedsReview": "Besoin de ma revue",
+    "visualisationFilterNotBlocked": "Non bloqué",
+    "visualisationFilterOlderThanWeek": "Plus d'une semaine",
+    "visualisationFilterHighComplexity": "Complexité élevée",
+    "visualisationLegend": "Sur le radar",
+    "visualisationScanning": "analyse de {count} PR{count, plural, one {} other {s}}"
   },
   "onboarding": {
     "stepNames": [
@@ -647,7 +669,9 @@
       "reports": "Rapports",
       "historicalData": "Données historiques",
       "settings": "Paramètres",
-      "workflows": "Workflows"
+      "workflows": "Workflows",
+      "visualisation": "Visualisation",
+      "guide": "Guide"
     },
     "topnav": {
       "logoReview": "Review",
