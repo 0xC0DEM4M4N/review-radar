@@ -27,9 +27,11 @@ query($q: String!, $cursor: String) {
 }
 `;
 
-// GitHub logins: alphanumeric or single hyphens, up to 39 chars. Allow the
-// [bot] suffix so app accounts (e.g. dependabot[bot]) can be looked up too.
-const LOGIN_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
+// GitHub logins: letters, digits and hyphens (up to 39 chars). Enterprise Managed
+// Users add an underscore + company shortcode (e.g. jdoe_acme), so allow _ and a
+// longer length. No spaces, colons or quotes, so a login can't add search qualifiers.
+// Allow the [bot] suffix so app accounts (e.g. dependabot[bot]) can be looked up too.
+const LOGIN_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,59})(?:\[bot\])?$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const CURSOR_REGEX = /^[A-Za-z0-9+/=_-]{1,200}$/;
 

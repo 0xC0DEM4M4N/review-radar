@@ -35,7 +35,7 @@ const SEARCH_RESULT_CAP = 1000;
 const MAX_PAGES = SEARCH_RESULT_CAP / 100;
 const CHUNK_CONCURRENCY = 4;
 
-const LOGIN_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
+const LOGIN_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,59})(?:\[bot\])?$/;
 
 export function isValidLogin(login: string): boolean {
   return LOGIN_REGEX.test(login);
