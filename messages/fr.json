@@ -327,7 +327,7 @@
     "step10BurnoutRule1": "Pour chaque réviseur qui a interagi avec au moins une PR, nous comptons leurs PRs 'en attente' — PRs ouvertes non-brouillons où TOUT cela est vrai :",
     "step10BurnoutRule1a": "La PR n'est PAS écrite par le réviseur (on ne peut pas réviser sa propre PR)",
     "step10BurnoutRule1b": "Le réviseur n'a PAS révisé ou commenté la PR (aucune interaction)",
-    "step10BurnoutRule1c": "La PR a MOINS de 2 approbations (une fois que 2 personnes approuvent, la révision est suffisante)",
+    "step10BurnoutRule1c": "La PR a MOINS d'approbations que son dépôt n'en exige (2 par défaut, configurable par dépôt dans les Paramètres)",
     "step10BurnoutRule2": "Le score de complexité (0-100) de chaque PR en attente est ajouté à la charge de complexité totale du réviseur.",
     "step10BurnoutRule3": "Les niveaux de risque sont attribués en fonction de deux seuils :",
     "step10BurnoutRisk1": "🟢 Sain : < 5 révisions en attente ET < 50 points de complexité totale",
@@ -618,6 +618,8 @@
     "repoColorsDesc": "Choisissez une couleur d’arrière-plan pour chaque dépôt afin d’identifier facilement les lignes de PR.",
     "repoColorDefault": "Défaut",
     "repoColorReset": "Réinitialiser",
+    "repoApprovalsLabel": "approbations",
+    "repoApprovalsHint": "Approbations nécessaires pour qu’une PR soit considérée comme approuvée. Par défaut : {count}.",
     "dragHandle": "☰",
     "dragHandleTitle": "Glisser pour réorganiser",
     "saveColumns": "Enregistrer",
@@ -677,7 +679,8 @@
       "settings": "Paramètres",
       "workflows": "Workflows",
       "visualisation": "Visualisation",
-      "guide": "Guide"
+      "guide": "Guide",
+      "userStats": "Stats utilisateur"
     },
     "topnav": {
       "logoReview": "Review",
@@ -700,7 +703,7 @@
       "totalPRsSub": "Total open PRs",
       "mineSub": "Authored by me",
       "needsAttentionSub": "PRs needing my review",
-      "approvedSub": "PRs with 2+ approvals",
+      "approvedSub": "PRs meeting their repo's approval target",
       "blockedSub": "Changes requested, merge conflict or build failure"
     },
     "prfilter": {
@@ -775,5 +778,44 @@
     "loading": {
       "alt": "Chargement..."
     }
+  },
+  "userStats": {
+    "title": "Stats utilisateur",
+    "subtitle": "Pull requests ouvertes et lignes ajoutées ou supprimées, au total et par dépôt.",
+    "loadData": "Charger",
+    "from": "Du",
+    "to": "Au",
+    "org": "Organisation (facultatif)",
+    "orgPlaceholder": "Toutes les organisations",
+    "invalidRange": "La date de début doit être antérieure ou égale à la date de fin.",
+    "invalidOrg": "Ce nom d'organisation GitHub n'est pas valide.",
+    "yourStats": "Vos stats ({user})",
+    "yourStatsAnon": "Vos stats",
+    "couldNotIdentify": "Impossible de déterminer l'utilisateur GitHub connecté.",
+    "summary": "{count, plural, one {# PR ouverte} other {# PR ouvertes}} {range} : {added} / {removed} lignes (net {net})",
+    "prsOpened": "PR ouvertes",
+    "linesAdded": "Lignes ajoutées",
+    "linesRemoved": "Lignes supprimées",
+    "net": "Net",
+    "byRepo": "Par dépôt",
+    "compareTitle": "Comparer des utilisateurs",
+    "compareLabel": "Noms d'utilisateur GitHub, séparés par des virgules",
+    "comparePlaceholder": "octocat, hubot",
+    "compareButton": "Comparer",
+    "invalidUsers": "Noms d'utilisateur invalides ignorés : {users}.",
+    "tooManyUsers": "Seuls les {max} premiers utilisateurs ont été recherchés.",
+    "colUser": "Utilisateur",
+    "colRepo": "Dépôt",
+    "colPRs": "PR",
+    "colAdded": "Ajoutées",
+    "colRemoved": "Supprimées",
+    "colNet": "Net",
+    "colRepos": "Dépôts",
+    "you": "vous",
+    "loading": "Chargement…",
+    "noPRs": "Aucune PR ouverte sur cette période",
+    "noPatTitle": "Connectez-vous pour voir les stats",
+    "noPatDescription": "Connectez-vous avec GitHub ou ajoutez un jeton d'accès personnel dans les Paramètres.",
+    "goToSettings": "Aller aux Paramètres"
   }
 }

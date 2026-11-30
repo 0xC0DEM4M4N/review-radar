@@ -327,7 +327,7 @@
     "step10BurnoutRule1": "Dla każdego recenzenta, który zaangażował się w co najmniej jeden PR, liczymy jego 'oczekujące' PR — otwarte, nie-szkicowe PR, gdzie WSZYSTKO poniższe jest prawdą:",
     "step10BurnoutRule1a": "PR NIE jest autorstwa recenzenta (nie można recenzować własnego PR)",
     "step10BurnoutRule1b": "Recenzent NIE przejrzał ani nie skomentował PR (brak zaangażowania)",
-    "step10BurnoutRule1c": "PR ma MNIEJ niż 2 zatwierdzenia (gdy 2 osoby zatwierdzą, recenzja jest wystarczająca)",
+    "step10BurnoutRule1c": "PR ma MNIEJ zatwierdzeń, niż wymaga jego repozytorium (domyślnie 2, konfigurowalne dla każdego repozytorium w Ustawieniach)",
     "step10BurnoutRule2": "Wynik złożoności (0-100) każdego oczekującego PR jest dodawany do całkowitego obciążenia złożonością recenzenta.",
     "step10BurnoutRule3": "Poziomy ryzyka są przypisywane na podstawie dwóch progów:",
     "step10BurnoutRisk1": "🟢 Zdrowy: < 5 oczekujących recenzji I < 50 punktów złożoności",
@@ -620,6 +620,8 @@
     "repoColorsDesc": "Wybierz kolor tła dla każdego repozytorium, aby łatwo rozróżniać wiersze PR.",
     "repoColorDefault": "Domyślny",
     "repoColorReset": "Resetuj",
+    "repoApprovalsLabel": "zatwierdzeń",
+    "repoApprovalsHint": "Liczba zatwierdzeń potrzebna, aby PR został uznany za zatwierdzony. Domyślnie {count}.",
     "dragHandle": "☰",
     "dragHandleTitle": "Przeciągnij, aby zmienić kolejność",
     "saveColumns": "Zapisz",
@@ -678,7 +680,8 @@
       "settings": "Ustawienia",
       "workflows": "Workflows",
       "visualisation": "Wizualizacja",
-      "guide": "Przewodnik"
+      "guide": "Przewodnik",
+      "userStats": "Statystyki użytkownika"
     },
     "topnav": {
       "logoReview": "Review",
@@ -701,7 +704,7 @@
       "totalPRsSub": "Total open PRs",
       "mineSub": "Authored by me",
       "needsAttentionSub": "PRs needing my review",
-      "approvedSub": "PRs with 2+ approvals",
+      "approvedSub": "PRs meeting their repo's approval target",
       "blockedSub": "Changes requested, merge conflict or build failure"
     },
     "prfilter": {
@@ -777,5 +780,44 @@
     "loading": {
       "alt": "Ładowanie..."
     }
+  },
+  "userStats": {
+    "title": "Statystyki użytkownika",
+    "subtitle": "Otwarte pull requesty oraz dodane i usunięte linie, łącznie i dla każdego repozytorium.",
+    "loadData": "Wczytaj dane",
+    "from": "Od",
+    "to": "Do",
+    "org": "Organizacja (opcjonalnie)",
+    "orgPlaceholder": "Wszystkie organizacje",
+    "invalidRange": "Data początkowa musi być wcześniejsza lub równa dacie końcowej.",
+    "invalidOrg": "To nie jest prawidłowa nazwa organizacji GitHub.",
+    "yourStats": "Twoje statystyki ({user})",
+    "yourStatsAnon": "Twoje statystyki",
+    "couldNotIdentify": "Nie udało się ustalić, jako który użytkownik GitHub jesteś zalogowany.",
+    "summary": "Otwarte PR {range}: {count}, {added} / {removed} linii (netto {net})",
+    "prsOpened": "Otwarte PR",
+    "linesAdded": "Dodane linie",
+    "linesRemoved": "Usunięte linie",
+    "net": "Netto",
+    "byRepo": "Według repozytorium",
+    "compareTitle": "Porównaj użytkowników",
+    "compareLabel": "Nazwy użytkowników GitHub, oddzielone przecinkami",
+    "comparePlaceholder": "octocat, hubot",
+    "compareButton": "Porównaj",
+    "invalidUsers": "Pominięto nieprawidłowe nazwy: {users}.",
+    "tooManyUsers": "Sprawdzono tylko pierwszych {max} użytkowników.",
+    "colUser": "Użytkownik",
+    "colRepo": "Repozytorium",
+    "colPRs": "PR",
+    "colAdded": "Dodane",
+    "colRemoved": "Usunięte",
+    "colNet": "Netto",
+    "colRepos": "Repozytoria",
+    "you": "ty",
+    "loading": "Wczytywanie…",
+    "noPRs": "Brak otwartych PR w tym okresie",
+    "noPatTitle": "Zaloguj się, aby zobaczyć statystyki",
+    "noPatDescription": "Zaloguj się przez GitHub lub dodaj osobisty token dostępu w Ustawieniach.",
+    "goToSettings": "Przejdź do Ustawień"
   }
 }

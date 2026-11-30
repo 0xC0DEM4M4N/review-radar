@@ -5,6 +5,7 @@ import { useAppStore } from '@/lib/store';
 import { getRepoFullNameFromUrl } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import { computeStats } from '@/lib/dashboardStats';
+import { hasEnoughApprovals } from '@/lib/approvals';
 
 function getStatusKey(pr: any) {
   const reviews = pr.reviews || [];
@@ -23,7 +24,7 @@ function getStatusKey(pr: any) {
   const approvalCount = consolidated.filter((r: any) => r.state === 'APPROVED').length;
   const hasChanges = consolidated.some((r: any) => r.state === 'CHANGES_REQUESTED');
   if (hasChanges || pr.buildStatus?.state === 'failure') return 'changesRequested';
-  if (approvalCount >= 2) return 'approved';
+  if (hasEnoughApprovals(pr, approvalCount)) return 'approved';
   if (consolidated.length > 0) return 'awaitingApproval';
   if (pr.draft) return 'draft';
   return 'open';
@@ -144,7 +145,7 @@ export default function DashboardFilterPills() {
             byUser[userName] = review;
           }
         });
-        return Object.values(byUser).length >= 2;
+        return hasEnoughApprovals(pr, Object.values(byUser).length);
       });
     }
     if (key === 'blocked') {
@@ -168,8 +169,8 @@ export default function DashboardFilterPills() {
           }
         });
         const approvalCount = Object.values(byUser).filter((r: any) => r.state === 'APPROVED').length;
-        const hasFewerThanTwoApprovals = approvalCount < 2;
-        return isNotByMe && isNotDraft && hasNotReviewedByMe && hasFewerThanTwoApprovals;
+        const needsMoreApprovals = !hasEnoughApprovals(pr, approvalCount);
+        return isNotByMe && isNotDraft && hasNotReviewedByMe && needsMoreApprovals;
       });
     }
     return prs;

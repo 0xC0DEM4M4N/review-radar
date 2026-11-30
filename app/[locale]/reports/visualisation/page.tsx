@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import Layout from '@/components/Layout';
 import { useTranslations } from 'next-intl';
 import { useAppStore, type PR } from '@/lib/store';
+import { hasEnoughApprovals } from '@/lib/approvals';
 import { checkSession, proxyGitHub } from '@/lib/apiClient';
 import { computeComplexity } from '@/lib/complexity';
 import GitHubOAuthButton from '@/components/GitHubOAuthButton';
@@ -289,7 +290,7 @@ function isBlocked(pr: PR) {
 }
 
 function isApproved(pr: PR) {
-  return getConsolidatedReviews(pr).filter((r) => r.state === 'APPROVED').length >= 2;
+  return hasEnoughApprovals(pr, getConsolidatedReviews(pr).filter((r) => r.state === 'APPROVED').length);
 }
 
 function needsMyReview(pr: PR, currentUser: string | null) {
@@ -297,8 +298,8 @@ function needsMyReview(pr: PR, currentUser: string | null) {
   const isNotByMe = (pr.user?.login || '').toLowerCase() !== currentUser.toLowerCase();
   const isNotDraft = !pr.draft;
   const hasNotReviewedByMe = !pr.reviews?.some((r) => r.user?.login?.toLowerCase() === currentUser.toLowerCase());
-  const hasFewerThanTwoApprovals = getConsolidatedReviews(pr).filter((r) => r.state === 'APPROVED').length < 2;
-  return isNotByMe && isNotDraft && hasNotReviewedByMe && hasFewerThanTwoApprovals;
+  const needsMoreApprovals = !hasEnoughApprovals(pr, getConsolidatedReviews(pr).filter((r) => r.state === 'APPROVED').length);
+  return isNotByMe && isNotDraft && hasNotReviewedByMe && needsMoreApprovals;
 }
 
 function getDotSize(pr: PR) {

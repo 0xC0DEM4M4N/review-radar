@@ -9,6 +9,7 @@ import LoadingIllustration from '@/components/LoadingIllustration';
 import DashboardRepoSelector from '@/components/DashboardRepoSelector';
 import { useTranslations } from 'next-intl';
 import { useAppStore } from '@/lib/store';
+import { hasEnoughApprovals } from '@/lib/approvals';
 import GitHubOAuthButton from '@/components/GitHubOAuthButton';
 import { computeComplexity, formatEffort } from '@/lib/complexity';
 import { checkSession } from '@/lib/apiClient';
@@ -564,7 +565,7 @@ export default function ReportsPage() {
         data.forEach((pr) => {
           if (pr.draft) return;
           if (pr.user?.login === reviewer) return;
-          if (prApprovalCount[pr.id] >= 2) return;
+          if (hasEnoughApprovals(pr, prApprovalCount[pr.id])) return;
           if (approvedBy[reviewer]?.has(pr.id)) return;
           const effort = computeRawEffort(pr);
           totalEffort += effort;

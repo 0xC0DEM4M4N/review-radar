@@ -1,4 +1,5 @@
 import { PR } from './store';
+import { hasEnoughApprovals } from './approvals';
 
 export function getConsolidatedApprovalCount(pr: PR) {
   const reviews = pr.reviews || [];
@@ -18,13 +19,13 @@ export function getConsolidatedApprovalCount(pr: PR) {
 
 export function computeStats(prs: PR[], currentUser: string | null) {
   const mine = prs.filter((pr) => (pr.user?.login || '') === currentUser).length;
-  const approved = prs.filter((pr) => getConsolidatedApprovalCount(pr) >= 2).length;
+  const approved = prs.filter((pr) => hasEnoughApprovals(pr, getConsolidatedApprovalCount(pr))).length;
   const needsAttention = prs.filter((pr) => {
     const isNotByMe = (pr.user?.login || '') !== currentUser;
     const isNotDraft = !pr.draft;
     const hasNotReviewedByMe = !pr.reviews?.some((r: any) => r.user?.login === currentUser);
-    const hasFewerThanTwoApprovals = getConsolidatedApprovalCount(pr) < 2;
-    return isNotByMe && isNotDraft && hasNotReviewedByMe && hasFewerThanTwoApprovals;
+    const needsMoreApprovals = !hasEnoughApprovals(pr, getConsolidatedApprovalCount(pr));
+    return isNotByMe && isNotDraft && hasNotReviewedByMe && needsMoreApprovals;
   }).length;
   const blocked = prs.filter(
     (pr) => pr.buildStatus?.state === 'failure' || pr.mergeable_state === 'dirty'

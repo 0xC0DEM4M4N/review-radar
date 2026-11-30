@@ -1,5 +1,6 @@
 import { PR } from './store';
 import { getRepoFullNameFromUrl } from './utils';
+import { hasEnoughApprovals } from './approvals';
 
 function getConsolidatedReviews(pr: PR) {
   const reviews = pr.reviews || [];
@@ -27,7 +28,7 @@ function getStatusKey(pr: PR): StatusKey {
   if (hasChanges || buildFailed) {
     return hasChanges ? 'changesRequested' : 'buildFail';
   }
-  if (approvalCount >= 2) return 'approved';
+  if (hasEnoughApprovals(pr, approvalCount)) return 'approved';
   if (latest.length > 0) return 'awaitingApproval';
   if (pr.draft) return 'draft';
   return 'open';
@@ -71,7 +72,7 @@ export function filterPRs(
   } else if (currentFilter === 'not-owned') {
     prs = prs.filter((pr) => (pr.user?.login || '') !== currentUser);
   } else if (currentFilter === 'approved') {
-    prs = prs.filter((pr) => getConsolidatedReviews(pr).filter((r: any) => r.state === 'APPROVED').length >= 2);
+    prs = prs.filter((pr) => hasEnoughApprovals(pr, getConsolidatedReviews(pr).filter((r: any) => r.state === 'APPROVED').length));
   } else if (currentFilter === 'blocked') {
     prs = prs.filter((pr) => pr.buildStatus?.state === 'failure' || pr.mergeable_state === 'dirty');
   } else if (currentFilter === 'needs-attention') {
@@ -79,8 +80,8 @@ export function filterPRs(
       const isNotByMe = (pr.user?.login || '') !== currentUser;
       const isNotDraft = !pr.draft;
       const hasNotReviewedByMe = !pr.reviews?.some((r) => r.user?.login === currentUser);
-      const hasFewerThanTwoApprovals = getConsolidatedReviews(pr).filter((r: any) => r.state === 'APPROVED').length < 2;
-      return isNotByMe && isNotDraft && hasNotReviewedByMe && hasFewerThanTwoApprovals;
+      const needsMoreApprovals = !hasEnoughApprovals(pr, getConsolidatedReviews(pr).filter((r: any) => r.state === 'APPROVED').length);
+      return isNotByMe && isNotDraft && hasNotReviewedByMe && needsMoreApprovals;
     });
   }
 

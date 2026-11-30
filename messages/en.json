@@ -328,7 +328,7 @@
     "step10BurnoutRule1": "For each reviewer who has engaged with at least one PR, we count their 'pending' PRs — open, non-draft PRs where ALL of these are true:",
     "step10BurnoutRule1a": "The PR is NOT authored by the reviewer (you can't review your own PR)",
     "step10BurnoutRule1b": "The reviewer has NOT reviewed or commented on the PR (no engagement at all)",
-    "step10BurnoutRule1c": "The PR has FEWER than 2 approvals (once 2 people approve, it's sufficiently reviewed)",
+    "step10BurnoutRule1c": "The PR has FEWER approvals than its repo requires (2 by default, configurable per repo in Settings)",
     "step10BurnoutRule2": "Each pending PR's complexity score (0-100) is added to the reviewer's total complexity load.",
     "step10BurnoutRule3": "Risk levels are assigned based on two thresholds:",
     "step10BurnoutRisk1": "🟢 Healthy: < 5 pending reviews AND < 50 total complexity points",
@@ -619,6 +619,8 @@
     "repoColorsDesc": "Pick a background colour for each repository so PR rows are easy to identify.",
     "repoColorDefault": "Default",
     "repoColorReset": "Reset",
+    "repoApprovalsLabel": "approvals",
+    "repoApprovalsHint": "Approvals needed before a PR counts as approved. Default is {count}.",
     "dragHandle": "☰",
     "dragHandleTitle": "Drag to reorder",
     "saveColumns": "Save",
@@ -678,7 +680,8 @@
       "settings": "Settings",
       "workflows": "Workflows",
       "visualisation": "Visualisation",
-      "guide": "Guide"
+      "guide": "Guide",
+      "userStats": "User Stats"
     },
     "topnav": {
       "logoReview": "Review",
@@ -700,7 +703,7 @@
       "needsAttention": "Needs Attention",
       "needsAttentionSub": "PRs needing my review",
       "approved": "Approved",
-      "approvedSub": "PRs with 2+ approvals",
+      "approvedSub": "PRs meeting their repo's approval target",
       "blocked": "Blocked",
       "blockedSub": "Conflicts/Build Failing"
     },
@@ -776,5 +779,44 @@
     "loading": {
       "alt": "Loading..."
     }
+  },
+  "userStats": {
+    "title": "User Stats",
+    "subtitle": "Pull requests opened and lines added or removed, overall and per repo.",
+    "loadData": "Load Data",
+    "from": "From",
+    "to": "To",
+    "org": "Org (optional)",
+    "orgPlaceholder": "All orgs",
+    "invalidRange": "The start date must be on or before the end date.",
+    "invalidOrg": "That isn't a valid GitHub org name.",
+    "yourStats": "Your stats ({user})",
+    "yourStatsAnon": "Your stats",
+    "couldNotIdentify": "Couldn't work out which GitHub user you're signed in as.",
+    "summary": "{count, plural, one {# PR} other {# PRs}} opened {range}: {added} / {removed} lines (net {net})",
+    "prsOpened": "PRs opened",
+    "linesAdded": "Lines added",
+    "linesRemoved": "Lines removed",
+    "net": "Net",
+    "byRepo": "By repo",
+    "compareTitle": "Compare users",
+    "compareLabel": "GitHub usernames, comma separated",
+    "comparePlaceholder": "octocat, hubot",
+    "compareButton": "Compare",
+    "invalidUsers": "Skipped invalid usernames: {users}.",
+    "tooManyUsers": "Only the first {max} users were looked up.",
+    "colUser": "User",
+    "colRepo": "Repo",
+    "colPRs": "PRs",
+    "colAdded": "Added",
+    "colRemoved": "Removed",
+    "colNet": "Net",
+    "colRepos": "Repos",
+    "you": "you",
+    "loading": "Loading…",
+    "noPRs": "No PRs opened in this period",
+    "noPatTitle": "Sign in to see user stats",
+    "noPatDescription": "Log in with GitHub or add a personal access token in Settings.",
+    "goToSettings": "Go to Settings"
   }
 }

@@ -14,6 +14,7 @@ import {
   withOpacity,
 } from '@/lib/utils';
 import { formatSize, computeComplexityBreakdown, computeEffort, formatEffort } from '@/lib/complexity';
+import { hasEnoughApprovals } from '@/lib/approvals';
 
 import { useTranslations, useLocale } from 'next-intl';
 
@@ -55,7 +56,7 @@ function getStatusKey(pr: PR): StatusKey {
   if (hasChanges || buildFailed) {
     return hasChanges ? 'changesRequested' : 'buildFail';
   }
-  if (approvalCount >= 2) return 'approved';
+  if (hasEnoughApprovals(pr, approvalCount)) return 'approved';
   if (latest.length > 0) return 'awaitingApproval';
   if (pr.draft) return 'draft';
   return 'open';
@@ -190,7 +191,7 @@ export default function PRTable({
     } else if (currentFilter === 'not-owned') {
       prs = prs.filter((pr) => (pr.user?.login || '') !== currentUser);
     } else if (currentFilter === 'approved') {
-      prs = prs.filter((pr) => getConsolidatedReviews(pr).filter((r: any) => r.state === 'APPROVED').length >= 2);
+      prs = prs.filter((pr) => hasEnoughApprovals(pr, getConsolidatedReviews(pr).filter((r: any) => r.state === 'APPROVED').length));
     } else if (currentFilter === 'blocked') {
       prs = prs.filter((pr) =>
         pr.buildStatus?.state === 'failure' ||
@@ -201,8 +202,8 @@ export default function PRTable({
         const isNotByMe = (pr.user?.login || '') !== currentUser;
         const isNotDraft = !pr.draft;
         const hasNotReviewedByMe = !pr.reviews?.some((r) => r.user?.login === currentUser);
-        const hasFewerThanTwoApprovals = getConsolidatedReviews(pr).filter((r: any) => r.state === 'APPROVED').length < 2;
-        return isNotByMe && isNotDraft && hasNotReviewedByMe && hasFewerThanTwoApprovals;
+        const needsMoreApprovals = !hasEnoughApprovals(pr, getConsolidatedReviews(pr).filter((r: any) => r.state === 'APPROVED').length);
+        return isNotByMe && isNotDraft && hasNotReviewedByMe && needsMoreApprovals;
       });
       if (currentSort.length === 0) {
         prs.sort((a, b) => {

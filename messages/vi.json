@@ -327,7 +327,7 @@
     "step10BurnoutRule1": "Cho mỗi người review đã tương tác với ít nhất một PR, chúng tôi đếm PR 'đang chờ' của họ — PR đang mở, không phải bản nháp nơi TẤT CẢ điều sau đều đúng:",
     "step10BurnoutRule1a": "PR KHÔNG phải do người review tạo (bạn không thể review PR của chính mình)",
     "step10BurnoutRule1b": "Người review CHƯA review hoặc bình luận trên PR (không có tương tác nào)",
-    "step10BurnoutRule1c": "PR có ÍT HƠN 2 phê duyệt (khi 2 người đã duyệt, review đã đủ)",
+    "step10BurnoutRule1c": "PR có ÍT phê duyệt hơn mức kho lưu trữ yêu cầu (mặc định 2, có thể đặt riêng cho từng kho trong Cài đặt)",
     "step10BurnoutRule2": "Điểm độ phức tạp (0-100) của mỗi PR đang chờ được thêm vào tổng tải độ phức tạp của người review.",
     "step10BurnoutRule3": "Mức rủi ro được gán dựa trên hai ngưỡng:",
     "step10BurnoutRisk1": "🟢 Khỏe mạnh: < 5 review đang chờ VÀ < 50 điểm độ phức tạp",
@@ -620,6 +620,8 @@
     "repoColorsDesc": "Chọn màu nền cho từng kho lưu trữ để dễ dàng nhận biết các hàng PR.",
     "repoColorDefault": "Mặc định",
     "repoColorReset": "Đặt lại",
+    "repoApprovalsLabel": "phê duyệt",
+    "repoApprovalsHint": "Số phê duyệt cần có để PR được coi là đã duyệt. Mặc định là {count}.",
     "dragHandle": "☰",
     "dragHandleTitle": "Kéo để sắp xếp lại",
     "saveColumns": "Lưu",
@@ -678,7 +680,8 @@
       "settings": "Cài đặt",
       "workflows": "Workflows",
       "visualisation": "Trực Quan Hóa",
-      "guide": "Hướng dẫn"
+      "guide": "Hướng dẫn",
+      "userStats": "Thống kê người dùng"
     },
     "topnav": {
       "logoReview": "Review",
@@ -701,7 +704,7 @@
       "totalPRsSub": "Total open PRs",
       "mineSub": "Authored by me",
       "needsAttentionSub": "PRs needing my review",
-      "approvedSub": "PRs with 2+ approvals",
+      "approvedSub": "PRs meeting their repo's approval target",
       "blockedSub": "Changes requested, merge conflict or build failure"
     },
     "prfilter": {
@@ -777,5 +780,44 @@
     "loading": {
       "alt": "Đang tải..."
     }
+  },
+  "userStats": {
+    "title": "Thống kê người dùng",
+    "subtitle": "Số pull request đã mở và số dòng thêm hoặc xóa, tổng cộng và theo từng repo.",
+    "loadData": "Tải dữ liệu",
+    "from": "Từ",
+    "to": "Đến",
+    "org": "Tổ chức (tùy chọn)",
+    "orgPlaceholder": "Tất cả tổ chức",
+    "invalidRange": "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.",
+    "invalidOrg": "Tên tổ chức GitHub không hợp lệ.",
+    "yourStats": "Thống kê của bạn ({user})",
+    "yourStatsAnon": "Thống kê của bạn",
+    "couldNotIdentify": "Không xác định được người dùng GitHub bạn đang đăng nhập.",
+    "summary": "Đã mở {count, plural, other {# PR}} {range}: {added} / {removed} dòng (ròng {net})",
+    "prsOpened": "PR đã mở",
+    "linesAdded": "Dòng thêm",
+    "linesRemoved": "Dòng xóa",
+    "net": "Ròng",
+    "byRepo": "Theo repo",
+    "compareTitle": "So sánh người dùng",
+    "compareLabel": "Tên người dùng GitHub, phân tách bằng dấu phẩy",
+    "comparePlaceholder": "octocat, hubot",
+    "compareButton": "So sánh",
+    "invalidUsers": "Đã bỏ qua tên không hợp lệ: {users}.",
+    "tooManyUsers": "Chỉ tra cứu {max} người dùng đầu tiên.",
+    "colUser": "Người dùng",
+    "colRepo": "Repo",
+    "colPRs": "PR",
+    "colAdded": "Thêm",
+    "colRemoved": "Xóa",
+    "colNet": "Ròng",
+    "colRepos": "Repo",
+    "you": "bạn",
+    "loading": "Đang tải…",
+    "noPRs": "Không có PR nào được mở trong khoảng thời gian này",
+    "noPatTitle": "Đăng nhập để xem thống kê",
+    "noPatDescription": "Đăng nhập bằng GitHub hoặc thêm personal access token trong Cài đặt.",
+    "goToSettings": "Đi tới Cài đặt"
   }
 }

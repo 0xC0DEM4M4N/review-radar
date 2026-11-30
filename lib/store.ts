@@ -108,6 +108,7 @@ interface AppState {
   prDataMap: Record<number, PR>;
   lastLoadedRepos: Set<string>;
   repoColors: Record<string, string>;
+  repoApprovalThresholds: Record<string, number>;
   setAllPRs: (prs: PR[]) => void;
   setCurrentUser: (user: string | null) => void;
   setFilter: (filter: string) => void;
@@ -128,6 +129,8 @@ interface AppState {
   setLastLoadedRepos: (repos: Set<string>) => void;
   setRepoColor: (repo: string, color: string | null) => void;
   setRepoColors: (colors: Record<string, string>) => void;
+  setRepoApprovalThreshold: (repo: string, count: number | null) => void;
+  setRepoApprovalThresholds: (thresholds: Record<string, number>) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -148,6 +151,7 @@ export const useAppStore = create<AppState>()(
       prDataMap: {},
       lastLoadedRepos: new Set(),
       repoColors: {},
+      repoApprovalThresholds: {},
       setAllPRs: (prs) => set({ allPRs: prs }),
       setCurrentUser: (user) => set({ currentUser: user }),
       setFilter: (filter) => set({ currentFilter: filter }),
@@ -193,6 +197,14 @@ export const useAppStore = create<AppState>()(
           return { repoColors: next };
         }),
       setRepoColors: (colors) => set({ repoColors: colors }),
+      setRepoApprovalThreshold: (repo, count) =>
+        set((state) => {
+          const next = { ...state.repoApprovalThresholds };
+          if (count == null) delete next[repo];
+          else next[repo] = count;
+          return { repoApprovalThresholds: next };
+        }),
+      setRepoApprovalThresholds: (thresholds) => set({ repoApprovalThresholds: thresholds }),
     }),
     {
       name: 'reviewradar-storage',
@@ -205,6 +217,7 @@ export const useAppStore = create<AppState>()(
         refreshInterval: state.refreshInterval,
         lastLoadedRepos: Array.from(state.lastLoadedRepos),
         repoColors: state.repoColors,
+        repoApprovalThresholds: state.repoApprovalThresholds,
       }),
       merge: (persisted, current) => {
         const p = persisted as Record<string, unknown>;

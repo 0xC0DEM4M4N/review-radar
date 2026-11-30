@@ -9,6 +9,7 @@ import GitHubOAuthButton from '@/components/GitHubOAuthButton';
 import OnboardingWizard from '@/components/OnboardingWizard';
 import { isLightTheme, setThemePreference } from '@/lib/theme';
 import { getRepoDefaultColor } from '@/lib/utils';
+import { DEFAULT_REQUIRED_APPROVALS, MIN_REQUIRED_APPROVALS, MAX_REQUIRED_APPROVALS, clampRequiredApprovals } from '@/lib/approvals';
 
 interface ColumnConfig {
   id: string;
@@ -95,6 +96,9 @@ export default function SettingsPage() {
   const repoColors = useAppStore((s) => s.repoColors);
   const setRepoColor = useAppStore((s) => s.setRepoColor);
   const setRepoColors = useAppStore((s) => s.setRepoColors);
+  const repoApprovalThresholds = useAppStore((s) => s.repoApprovalThresholds);
+  const setRepoApprovalThreshold = useAppStore((s) => s.setRepoApprovalThreshold);
+  const setRepoApprovalThresholds = useAppStore((s) => s.setRepoApprovalThresholds);
 
   const SETTINGS_TO_STORE_KEY: Record<string, ColumnKey> = {
     'pull-request': 'title',
@@ -310,6 +314,7 @@ export default function SettingsPage() {
     saveJSON('selected-repos', nextSelected);
     // Clear any custom colour and branch config for the removed repo
     setRepoColor(repo, null);
+    setRepoApprovalThreshold(repo, null);
     const nextBranches = { ...repoBranches };
     delete nextBranches[repo];
     setRepoBranches(nextBranches);
@@ -467,6 +472,7 @@ export default function SettingsPage() {
       refreshInterval: loadJSON('reviewradar-refresh-interval', 5),
     },
     repoColors,
+    repoApprovalThresholds,
     theme: localStorage.getItem('reviewradar-theme') || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'),
     locale: localStorage.getItem('reviewradar-locale') || 'en',
   });
@@ -526,6 +532,13 @@ export default function SettingsPage() {
     if (s.locale) localStorage.setItem('reviewradar-locale', s.locale);
     if (s.repoColors && typeof s.repoColors === 'object') {
       setRepoColors(s.repoColors);
+    }
+    if (s.repoApprovalThresholds && typeof s.repoApprovalThresholds === 'object') {
+      const clean: Record<string, number> = {};
+      Object.entries(s.repoApprovalThresholds).forEach(([repo, count]) => {
+        if (typeof count === 'number' && Number.isFinite(count)) clean[repo] = clampRequiredApprovals(count);
+      });
+      setRepoApprovalThresholds(clean);
     }
   };
 
@@ -717,6 +730,8 @@ export default function SettingsPage() {
             {repos.map((repo) => {
               const customColor = repoColors[repo];
               const color = customColor || getRepoDefaultColor(repo);
+              const customApprovals = repoApprovalThresholds[repo];
+              const requiredApprovals = customApprovals ?? DEFAULT_REQUIRED_APPROVALS;
               return (
                 <div
                   key={repo}
@@ -740,6 +755,27 @@ export default function SettingsPage() {
                     />
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
+                    <label
+                      className="flex items-center gap-1.5 text-xs text-muted"
+                      title={t('repoApprovalsHint', { count: DEFAULT_REQUIRED_APPROVALS })}
+                    >
+                      <input
+                        type="number"
+                        min={MIN_REQUIRED_APPROVALS}
+                        max={MAX_REQUIRED_APPROVALS}
+                        step={1}
+                        value={requiredApprovals}
+                        onChange={(e) => {
+                          const parsed = parseInt(e.target.value, 10);
+                          if (Number.isNaN(parsed)) return;
+                          const next = clampRequiredApprovals(parsed);
+                          setRepoApprovalThreshold(repo, next === DEFAULT_REQUIRED_APPROVALS ? null : next);
+                        }}
+                        aria-label={`${t('repoApprovalsHint', { count: DEFAULT_REQUIRED_APPROVALS })} ${repo}`}
+                        className={`w-12 rounded border border-border-faint bg-ink px-1.5 py-0.5 text-xs outline-none focus:border-cyan ${customApprovals != null ? 'text-text-primary' : 'text-muted'}`}
+                      />
+                      <span>{t('repoApprovalsLabel')}</span>
+                    </label>
                     <input
                       type="color"
                       value={color}
