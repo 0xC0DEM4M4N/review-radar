@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Layout from '@/components/Layout';
 import { useTranslations } from 'next-intl';
 import { useAppStore, ColumnKey } from '@/lib/store';
-import { saveSession, clearSession, checkSession } from '@/lib/apiClient';
+import { saveSession, clearSession, checkSession, getAPICallCount, getLatestRateLimit, fetchRateLimit, getTotalApiCalls, getSessionTotalApiCalls, getWorkerCallCounts } from '@/lib/apiClient';
 import GitHubOAuthButton from '@/components/GitHubOAuthButton';
 import OnboardingWizard from '@/components/OnboardingWizard';
 import { isLightTheme, setThemePreference } from '@/lib/theme';
@@ -24,6 +24,7 @@ const SETTINGS_SECTIONS = [
   { id: 'columns', labelKey: 'tabColumns' },
   { id: 'export', labelKey: 'tabExport' },
   { id: 'data', labelKey: 'tabData' },
+  { id: 'api', labelKey: 'tabAPI' },
   { id: 'share', labelKey: 'tabShare' },
 ] as const;
 
@@ -62,6 +63,7 @@ export default function SettingsPage() {
   const [patSaved, setPatSaved] = useState(false);
   const [patError, setPatError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<string | null>(null);
+  const [hasPat, setHasPat] = useState(false);
 
   // Repositories
   const [repoInput, setRepoInput] = useState('');
@@ -80,6 +82,14 @@ export default function SettingsPage() {
   const [columns, setColumns] = useState<ColumnConfig[]>([]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const dragOverIdRef = useRef<string | null>(null);
+
+  // API Usage
+  const [rateLimit, setRateLimit] = useState<{ limit: number; remaining: number; reset: number } | null>(null);
+  const [callCount1m, setCallCount1m] = useState(0);
+  const [callCount5m, setCallCount5m] = useState(0);
+  const [callCount1h, setCallCount1h] = useState(0);
+  const [totalApiCalls, setTotalApiCalls] = useState(0);
+  const [sessionApiCalls, setSessionApiCalls] = useState(0);
   const storeColumnOrder = useAppStore((s) => s.columnOrder);
   const setStoreColumnOrder = useAppStore((s) => s.setColumnOrder);
   const repoColors = useAppStore((s) => s.repoColors);
@@ -171,9 +181,13 @@ export default function SettingsPage() {
   useEffect(() => {
     setMounted(true);
 
-    checkSession().then(({ active, user }) => {
+    checkSession().then(({ active, user, error, message }) => {
+      setHasPat(active);
       setPatSaved(active);
       setCurrentUser(user);
+      if (error === 'token_rejected') {
+        setPatError(message || 'GitHub rejected your token. It may be expired, revoked, or missing required scopes.');
+      }
     });
 
     setRepos(loadJSON<string[]>('github-repos', []));
@@ -184,6 +198,25 @@ export default function SettingsPage() {
     setBrowserNotifs(loadJSON('reviewradar-browser-notifs', false));
 
     setIsLight(isLightTheme());
+
+    fetchRateLimit().then(setRateLimit).catch(() => {});
+    const cached = getLatestRateLimit();
+    if (cached) setRateLimit(cached);
+
+    const tick = () => {
+      const main1m = getAPICallCount(60_000);
+      const main5m = getAPICallCount(300_000);
+      const main1h = getAPICallCount(3_600_000);
+      const w = getWorkerCallCounts();
+      setCallCount1m(main1m + w.last1m);
+      setCallCount5m(main5m + w.last5m);
+      setCallCount1h(main1h + w.last1h);
+      setTotalApiCalls(getTotalApiCalls());
+      setSessionApiCalls(getSessionTotalApiCalls());
+    };
+    tick();
+    const iv = setInterval(tick, 5_000);
+    return () => clearInterval(iv);
   }, []);
 
   // Highlight the tab of the section currently in view
@@ -224,11 +257,27 @@ export default function SettingsPage() {
     setPatError(null);
     try {
       await saveSession(pat);
-      const { user } = await checkSession();
+      const { active, user, error, message } = await checkSession();
+      setHasPat(active);
       if (user) setCurrentUser(user);
-      setPatSaved(true);
+      if (error === 'token_rejected') {
+        setPatError(message || 'GitHub rejected your token. It may be expired, revoked, or missing required scopes.');
+      } else {
+        setPatSaved(true);
+        setPat('');
+        setTimeout(() => setPatSaved(false), 2000);
+      }
+    } catch (e: any) {
+      setPatError(e.message || t('patError'));
+    }
+  };
+
+  const clearPat = async () => {
+    try {
+      await clearSession();
+      setHasPat(false);
+      setCurrentUser(null);
       setPat('');
-      setTimeout(() => setPatSaved(false), 2000);
     } catch (e: any) {
       setPatError(e.message || t('patError'));
     }
@@ -574,11 +623,21 @@ export default function SettingsPage() {
           </h2>
 
           <div className="flex flex-col gap-3">
-            {currentUser && (
-              <p className="text-xs text-green flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-green" />
-                {t('signedInAs', { user: currentUser })}
-              </p>
+            {hasPat && (
+              <div className="flex items-center justify-between rounded-lg bg-green-50 px-3 py-2">
+                <p className="text-xs text-green-700 flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-green-600" />
+                  {currentUser
+                    ? t('signedInAs', { user: currentUser })
+                    : t('authenticatedViaPAT')}
+                </p>
+                <button
+                  onClick={clearPat}
+                  className="text-xs font-medium text-red-600 hover:underline"
+                >
+                  {t('clearToken')}
+                </button>
+              </div>
             )}
             <GitHubOAuthButton returnTo={typeof window !== 'undefined' ? window.location.pathname : '/'} />
 
@@ -613,6 +672,18 @@ export default function SettingsPage() {
           {patError && (
             <p className="mt-2 text-xs text-red">{patError}</p>
           )}
+          <p className="mt-3 text-xs text-muted-dim">
+            If your repos belong to a GitHub organization that uses SAML SSO, remember to{' '}
+            <a
+              href="https://docs.github.com/en/enterprise-cloud@latest/authentication/authenticating-with-saml-single-sign-on/authorizing-a-personal-access-token-for-use-with-saml-single-sign-on"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-cyan hover:underline"
+            >
+              authorize the PAT for SSO access
+            </a>{' '}
+            after creating it.
+          </p>
         </section>
 
         <hr className="border-border-faint" />
@@ -930,6 +1001,84 @@ export default function SettingsPage() {
             >
               {t('clearAllData')}
             </button>
+          </div>
+        </section>
+
+        <hr className="border-border-faint" />
+
+        {/* API Usage */}
+        <section id="settings-api" className="scroll-mt-24 rounded-xl border border-border-faint bg-surface p-5">
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted">
+            {t('APITitle')}
+          </h2>
+          <div className="space-y-3">
+            <div className="rounded-lg bg-ink-light p-3">
+              <p className="mb-2 text-xs font-medium text-muted">GitHub API Rate Limit</p>
+              {rateLimit ? (
+                <div className="space-y-1.5 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-text-secondary">Remaining</span>
+                    <span className={`font-medium tabular-nums ${rateLimit.remaining < 100 ? 'text-red' : rateLimit.remaining < 500 ? 'text-amber' : 'text-green'}`}>
+                      {rateLimit.remaining} / {rateLimit.limit}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-ink-mid overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        rateLimit.remaining / rateLimit.limit < 0.1
+                          ? 'bg-red'
+                          : rateLimit.remaining / rateLimit.limit < 0.3
+                          ? 'bg-amber'
+                          : 'bg-green'
+                      }`}
+                      style={{ width: `${(rateLimit.remaining / rateLimit.limit) * 100}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-muted-dim">
+                    <span>Resets at</span>
+                    <span>{new Date(rateLimit.reset * 1000).toLocaleTimeString()}</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-dim">No data yet — make a request first</p>
+              )}
+            </div>
+
+            {rateLimit && rateLimit.remaining < 500 && (
+              <div className={`rounded-lg p-3 text-xs ${rateLimit.remaining < 100 ? 'bg-red/10 text-red' : 'bg-amber/10 text-amber'}`}>
+                <p className="font-medium">You are close to the GitHub API limit.</p>
+                <p className="mt-1 opacity-90">
+                  Consider increasing the auto-refresh interval, loading fewer repos, or waiting until the limit resets at{' '}
+                  {new Date(rateLimit.reset * 1000).toLocaleTimeString()}.
+                </p>
+              </div>
+            )}
+
+            <div className="rounded-lg bg-ink-light p-3">
+              <p className="mb-2 text-xs font-medium text-muted">API Calls This Session</p>
+              <div className="space-y-1.5 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-text-secondary">Last minute</span>
+                  <span className="font-medium tabular-nums">{callCount1m}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-text-secondary">Last 5 minutes</span>
+                  <span className="font-medium tabular-nums">{callCount5m}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-text-secondary">Last hour</span>
+                  <span className="font-medium tabular-nums">{callCount1h}</span>
+                </div>
+                <div className="flex items-center justify-between border-t border-border-faint pt-1.5">
+                  <span className="text-text-secondary">Total since page load</span>
+                  <span className="font-medium tabular-nums">{totalApiCalls}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-text-secondary">Total today</span>
+                  <span className="font-medium tabular-nums">{sessionApiCalls}</span>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

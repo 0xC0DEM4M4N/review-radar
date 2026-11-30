@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
 import DashboardRepoSelector from '@/components/DashboardRepoSelector';
@@ -257,6 +257,7 @@ export default function WorkflowsPage() {
   const [mainBranch, setMainBranch] = useState<string | null>(null);
   const [branchesData, setBranchesData] = useState<BranchData[]>([]);
   const [expandedBranches, setExpandedBranches] = useState<Set<string>>(new Set());
+  const isFirstRepoChangeRef = useRef(true);
 
   const toggleBranch = useCallback((branch: string) => {
     setExpandedBranches((prev) => {
@@ -368,6 +369,15 @@ export default function WorkflowsPage() {
 
   useEffect(() => {
     if (!mounted || !sessionChecked || !currentUser || !repo) return;
+    if (!isFirstRepoChangeRef.current) {
+      useAppStore.setState({
+        currentFilter: 'all',
+        activeFilters: { label: null, status: null, author: null, build: null },
+        searchQuery: '',
+        selectedUsers: [],
+      });
+    }
+    isFirstRepoChangeRef.current = false;
     load();
   }, [mounted, sessionChecked, currentUser, repo, load]);
 

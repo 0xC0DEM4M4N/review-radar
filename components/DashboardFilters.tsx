@@ -56,11 +56,12 @@ export default function DashboardFilters() {
   }, []);
 
   const allUsers = useMemo(() => {
+    const selectedRepoSet = new Set(Array.from(selectedRepos).map((r) => r.toLowerCase()));
     const set = new Set<string>();
     allPRs.forEach((pr) => {
       if (selectedRepos.size > 0) {
         const repo = getRepoFullNameFromUrl(pr.repository_url || pr.url || '');
-        if (!selectedRepos.has(repo)) return;
+        if (!selectedRepoSet.has(repo.toLowerCase())) return;
       }
       const login = pr.user?.login;
       if (login) set.add(login);
@@ -103,9 +104,17 @@ export default function DashboardFilters() {
           onClick={() => setUserOpen(!userOpen)}
           className="flex h-9 w-full items-center gap-2 rounded-lg border border-border-faint bg-ink-light px-3 text-sm font-medium text-text-primary hover:border-border-subtle"
         >
-          <span>{t('usersLabel') || 'Users:'}</span>
-          <span className="text-muted-dim">
-            {selectedUsers.length === allUsers.length ? t('all') ?? 'All' : t('selected', { count: selectedUsers.length })}
+          <span>{t('selectUsers') || 'Select users'}</span>
+          <span
+            className={
+              selectedUsers.length === allUsers.length || allUsers.length === 0
+                ? 'text-muted-dim'
+                : 'text-amber-600 font-semibold'
+            }
+          >
+            {selectedUsers.length === allUsers.length
+              ? t('all') ?? 'All'
+              : `${selectedUsers.length}/${allUsers.length}`}
           </span>
           <span className="ml-auto text-muted-dim">
             <Chevron open={userOpen} />

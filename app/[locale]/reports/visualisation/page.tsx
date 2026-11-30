@@ -153,10 +153,10 @@ async function fetchPRFiles(pr: PR): Promise<{ files: PRFile[]; additions: numbe
 }
 
 async function fetchLivePRs(
+  repos: string[],
   setStatusMsg: (msg: string) => void,
   t: any
 ): Promise<{ prs: PR[]; errors: string[] }> {
-  const repos = getSelectedRepos().length > 0 ? getSelectedRepos() : getStoredRepos();
   let rawPRs: PR[] = [];
   const errors: string[] = [];
 
@@ -349,17 +349,30 @@ export default function VisualisationPage() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'radar' | 'noPat' | 'noRepos' | 'noData'>('radar');
   const [prs, setPRs] = useState<PR[]>([]);
-  const [savedRepos, setSavedRepos] = useState<string[]>([]);
+  const [savedRepos, setSavedRepos] = useState<string[]>(() => getStoredRepos());
   const [statusMsg, setStatusMsg] = useState('');
   const [filter, setFilter] = useState('all');
   const [repoErrors, setRepoErrors] = useState<string[]>([]);
   const [selectedPR, setSelectedPR] = useState<PR | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
+  /* ---------- active repo list (reacts to settings/selector changes) ---------- */
+
+  const activeRepos = useMemo(() => {
+    const validSelected = Array.from(selectedRepos).filter((r) => savedRepos.includes(r));
+    return validSelected.length > 0 ? validSelected : savedRepos;
+  }, [selectedRepos, savedRepos]);
+
+  // Hide PRs from repos that are no longer selected/saved without fetching again.
+  const visiblePRs = useMemo(() => {
+    const repoSet = new Set(activeRepos);
+    return prs.filter((pr) => repoSet.has(getRepoName(pr)));
+  }, [prs, activeRepos]);
+
   /* ---------- data loading ---------- */
 
   const loadData = useCallback(async () => {
-    const repos = selectedRepos.size > 0 ? Array.from(selectedRepos) : getStoredRepos();
+    const repos = activeRepos;
     if (repos.length === 0) {
       setLoading(false);
       setView('noRepos');
@@ -375,7 +388,7 @@ export default function VisualisationPage() {
     setRepoErrors([]);
 
     try {
-      const { prs: fetched, errors } = await fetchLivePRs(setStatusMsg, t);
+      const { prs: fetched, errors } = await fetchLivePRs(activeRepos, setStatusMsg, t);
       setRepoErrors(errors);
       if (fetched.length > 0) {
         setPRs(fetched);
@@ -388,25 +401,46 @@ export default function VisualisationPage() {
     }
     setLoading(false);
     setStatusMsg('');
-  }, [t, selectedRepos]);
+  }, [t, activeRepos]);
 
+  const loadDataRef = useRef(loadData);
+  loadDataRef.current = loadData;
+
+  // One-time initial load. We use a ref for loadData so this effect doesn't
+  // re-fire when activeRepos changes (e.g. after removing a repo in Settings),
+  // which would trigger an unnecessary re-fetch.
   useEffect(() => {
-    setSavedRepos(JSON.parse(localStorage.getItem('github-repos') || '[]'));
+    setSavedRepos(getStoredRepos());
     const cached = getCachedPRs();
     if (cached.length > 0) {
       setPRs(cached);
       setView('radar');
       setSelectedPR(cached[0]);
     }
-    loadData();
-  }, [loadData]);
+    loadDataRef.current();
+  }, []);
+
+  // Keep the repo list in sync when the user changes it on the Settings page
+  // in another tab, or returns to this tab after changing it.
+  useEffect(() => {
+    const refresh = () => setSavedRepos(getStoredRepos());
+    window.addEventListener('storage', refresh);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
 
 
   /* ---------- PR metadata (independent of scale) ---------- */
 
   const prMeta = useMemo(() => {
-    return prs.map((pr) => {
+    return visiblePRs.map((pr) => {
       const angleDeg = complexityAngle(pr);
       const cpx = pr.complexity ?? (pr.files ? computeComplexity(pr.files) : 0);
       const sector = getComplexitySector(cpx);
@@ -427,7 +461,7 @@ export default function VisualisationPage() {
         ageDays,
       };
     });
-  }, [prs, currentUser]);
+  }, [visiblePRs, currentUser]);
 
   /* ---------- filters ---------- */
 
@@ -456,6 +490,14 @@ export default function VisualisationPage() {
       count: prMeta.filter((m) => f.test(m)).length,
     }));
   }, [FILTER_DEFS, prMeta]);
+
+  const repoErrorsFiltered = useMemo(() => {
+    const activeSet = new Set(activeRepos);
+    return repoErrors.filter((err) => {
+      const repo = err.split(':')[0];
+      return activeSet.has(repo);
+    });
+  }, [repoErrors, activeRepos]);
 
   /* ---------- displayed blips (scale relative to filtered data) ---------- */
 
@@ -555,11 +597,11 @@ export default function VisualisationPage() {
         {view === 'radar' && (
           <>
             {/* repo errors */}
-            {repoErrors.length > 0 && (
+            {repoErrorsFiltered.length > 0 && (
               <div className="mb-4 rounded-lg border border-red/30 bg-red/5 px-4 py-3">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-red">{t('repoErrors')}</p>
                 <ul className="space-y-1">
-                  {repoErrors.map((err, i) => (
+                  {repoErrorsFiltered.map((err, i) => (
                     <li key={i} className="text-xs text-red/80">{err}</li>
                   ))}
                 </ul>

@@ -140,3 +140,14 @@ export function withOpacity(hex: string, opacity: number): string {
 export function isDemoPath(pathname: string | null | undefined): boolean {
   return !!pathname && /\/demo\/?$/.test(pathname);
 }
+
+/** Deduplicate repo names case-insensitively while preserving the first seen casing. */
+export function uniqueRepos(repos: string[]): string[] {
+  const seen = new Set<string>();
+  return repos.filter((repo) => {
+    const key = repo.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

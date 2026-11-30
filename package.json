@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "next build && node scripts/generate-csp-hashes.cjs",
+    "build": "next build --webpack && node scripts/generate-csp-hashes.cjs",
     "dev": "next dev",
     "start": "next start",
     "clean": "rm -rf dist",

@@ -15,7 +15,40 @@ async function fetchWithTimeout(url: string, opts: Record<string, any>, ms: numb
   }
 }
 
-async function fetchAllPages(baseUrl: string, headers: Record<string, string>, maxPages = 5): Promise<any[]> {
+class RateLimitTracker {
+  remaining = Infinity;
+  limit = 0;
+  reset = 0;
+  used = 0;
+
+  capture(res: Response | null) {
+    if (!res) return;
+    const remaining = parseInt(res.headers.get('X-RateLimit-Remaining') || '0', 10);
+    if (remaining < this.remaining) {
+      this.remaining = remaining;
+      this.limit = parseInt(res.headers.get('X-RateLimit-Limit') || '0', 10);
+      this.reset = parseInt(res.headers.get('X-RateLimit-Reset') || '0', 10);
+      this.used = parseInt(res.headers.get('X-RateLimit-Used') || '0', 10);
+    }
+  }
+
+  headers(): Record<string, string> {
+    if (this.remaining === Infinity) return {};
+    return {
+      'X-RateLimit-Limit': String(this.limit),
+      'X-RateLimit-Remaining': String(this.remaining),
+      'X-RateLimit-Reset': String(this.reset),
+      'X-RateLimit-Used': String(this.used),
+    };
+  }
+}
+
+async function fetchAllPages(
+  baseUrl: string,
+  headers: Record<string, string>,
+  tracker: RateLimitTracker,
+  maxPages = 5
+): Promise<any[]> {
   // Fetch all pages in parallel to minimise latency for PRs with many changed files.
   const urls = Array.from({ length: maxPages }, (_, i) => {
     const page = i + 1;
@@ -28,6 +61,7 @@ async function fetchAllPages(baseUrl: string, headers: Record<string, string>, m
 
   const all: any[] = [];
   for (const res of responses) {
+    tracker.capture(res);
     if (!res || !res.ok) break;
     const data = await res.json();
     if (!Array.isArray(data) || data.length === 0) break;
@@ -95,9 +129,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const repoBase = `https://api.github.com/repos/${owner}/${name}`;
   const prBase = `${repoBase}/pulls/${number}`;
 
+  const tracker = new RateLimitTracker();
+
   const fetchers: Promise<[string, any]>[] = [
     fetchWithTimeout(`${prBase}/reviews`, { headers: ghHeaders }, 8000)
       .then(async (r) => {
+        tracker.capture(r);
         if (!r || !r.ok) return ['reviews', []];
         return ['reviews', await r.json()];
       })
@@ -105,18 +142,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
     fetchWithTimeout(`${prBase}/comments`, { headers: ghHeaders }, 8000)
       .then(async (r) => {
+        tracker.capture(r);
         if (!r || !r.ok) return ['comments', []];
         return ['comments', await r.json()];
       })
       .catch(() => ['comments', []] as [string, any]),
 
-    fetchAllPages(`${prBase}/files`, ghHeaders)
+    fetchAllPages(`${prBase}/files`, ghHeaders, tracker)
       .then((files) => ['files', files] as [string, any])
       .catch(() => ['files', []] as [string, any]),
 
     sha
       ? fetchWithTimeout(`${repoBase}/commits/${sha}/check-runs`, { headers: ghHeaders }, 8000)
           .then(async (r) => {
+            tracker.capture(r);
             if (!r || !r.ok) return ['checks', null];
             return ['checks', await r.json()];
           })
@@ -131,6 +170,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   return new Response(JSON.stringify(data), {
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...tracker.headers(),
+    },
   });
 };

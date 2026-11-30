@@ -26,7 +26,7 @@ export type PR = {
   draft?: boolean;
   labels?: { name: string; color: string }[];
   reviews?: { state: string; user?: { login: string; avatar_url?: string }; submitted_at?: string; created_at?: string; body?: string }[];
-  comments?: { user?: { login: string; avatar_url?: string }; created_at: string; body: string }[];
+  comments?: { user?: { login: string; avatar_url?: string }; created_at: string; body: string; id?: number; path?: string; line?: number; start_line?: number; commit_id?: string; in_reply_to_id?: number }[];
   buildStatus?: { state: string; conclusion?: string; checkRuns?: any[] };
   mergeable_state?: string;
   body?: string;
@@ -136,7 +136,7 @@ export const useAppStore = create<AppState>()(
       allPRs: [],
       currentUser: null,
       currentFilter: 'all',
-      currentSort: [],
+      currentSort: [{ column: 'updated', direction: 'desc' }],
       activeFilters: { label: null, status: null, author: null, build: null },
       selectedRepos: new Set(),
       searchQuery: '',
@@ -156,10 +156,7 @@ export const useAppStore = create<AppState>()(
         set((state) => {
           const existing = state.currentSort.find((s) => s.column === column);
           if (!existing) return { currentSort: [{ column, direction: 'asc' }] };
-          if (existing.direction === 'asc') {
-            return { currentSort: [{ column, direction: 'desc' }] };
-          }
-          return { currentSort: [] };
+          return { currentSort: [{ column, direction: existing.direction === 'asc' ? 'desc' : 'asc' }] };
         }),
       setActiveFilter: (type, value) =>
         set(() => ({

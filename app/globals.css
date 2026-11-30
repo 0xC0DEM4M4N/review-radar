@@ -31,8 +31,9 @@
   --color-text-info: #b5d4f4;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.4);
-  --shadow-card: 0 2px 8px rgba(0,0,0,0.2), 0 1px 2px rgba(0,0,0,0.15);
-  --shadow-card-hover: 0 6px 20px rgba(0,0,0,0.3), 0 2px 8px rgba(0,0,0,0.2);
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.15);
+  --shadow-card-hover:
+    0 6px 20px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.2);
   --blue: #3b82f6;
 }
 
@@ -63,8 +64,10 @@
   --text-tertiary: #94a3b8;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.1);
   --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.07), 0 2px 4px rgba(0, 0, 0, 0.05);
-  --shadow-card: 0 1px 3px rgba(15,23,42,0.06), 0 1px 2px rgba(15,23,42,0.04);
-  --shadow-card-hover: 0 6px 16px rgba(15,23,42,0.08), 0 2px 4px rgba(15,23,42,0.06);
+  --shadow-card:
+    0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover:
+    0 6px 16px rgba(15, 23, 42, 0.08), 0 2px 4px rgba(15, 23, 42, 0.06);
   --blue: #2563eb;
 }
 
@@ -73,7 +76,13 @@ html {
 }
 
 body {
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   background: var(--ink);
   color: var(--text-primary);
   min-height: 100vh;
@@ -895,12 +904,14 @@ body > * {
 .rr-table-wrap th.sortable:hover::after {
   opacity: 0.5;
 }
-.rr-table-wrap th.sorted-asc::after {
+.rr-table-wrap th.sorted-asc::after,
+.rr-table-wrap th.sorted-asc:hover::after {
   content: ' ↑';
   opacity: 1;
   color: var(--cyan);
 }
-.rr-table-wrap th.sorted-desc::after {
+.rr-table-wrap th.sorted-desc::after,
+.rr-table-wrap th.sorted-desc:hover::after {
   content: ' ↓';
   opacity: 1;
   color: var(--cyan);
@@ -2061,7 +2072,13 @@ body > * {
 
 /* ── Dashboard eToro-style overrides ── */
 .rr-dashboard-shell {
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
 }
 
 .rr-table-dashboard {
@@ -2106,13 +2123,15 @@ body > * {
   color: var(--cyan);
 }
 
-.rr-table-dashboard thead th.sorted-asc::after {
+.rr-table-dashboard thead th.sorted-asc::after,
+.rr-table-dashboard thead th.sorted-asc:hover::after {
   content: ' ▲';
   font-size: 10px;
   margin-left: 4px;
 }
 
-.rr-table-dashboard thead th.sorted-desc::after {
+.rr-table-dashboard thead th.sorted-desc::after,
+.rr-table-dashboard thead th.sorted-desc:hover::after {
   content: ' ▼';
   font-size: 10px;
   margin-left: 4px;
@@ -2211,6 +2230,10 @@ body > * {
   background: var(--ink-light);
   border-top: 0.5px solid var(--border-faint);
   padding: 14px 0 12px;
+}
+
+.rr-dashboard-summary.more {
+  padding-top: 0px;
 }
 
 .rr-dashboard-summary-inner {
@@ -2396,32 +2419,73 @@ body > * {
 }
 
 .rr-table-dashboard .rr-pr-card-skeleton .rr-skeleton {
-  background: linear-gradient(90deg, var(--border-faint) 25%, var(--border-subtle) 50%, var(--border-faint) 75%);
+  background: linear-gradient(
+    90deg,
+    var(--border-faint) 25%,
+    var(--border-subtle) 50%,
+    var(--border-faint) 75%
+  );
   background-size: 200% 100%;
 }
 
 /* When the user explicitly chooses light mode, flip the old dark-only opacity
    utilities so text/backgrounds remain readable. The dark sidebar is excluded
    so its icons stay white against the navy background. */
-:root[data-theme='light'] .text-white\/25 { color: rgb(15 23 42 / 0.25) !important; }
-:root[data-theme='light'] .text-white\/35 { color: rgb(15 23 42 / 0.35) !important; }
-:root[data-theme='light'] .text-white\/40 { color: rgb(15 23 42 / 0.40) !important; }
-:root[data-theme='light'] .text-white\/45 { color: rgb(15 23 42 / 0.45) !important; }
-:root[data-theme='light'] .text-white\/55 { color: rgb(15 23 42 / 0.55) !important; }
-:root[data-theme='light'] .text-white\/60 { color: rgb(15 23 42 / 0.60) !important; }
-:root[data-theme='light'] .text-white\/70 { color: rgb(15 23 42 / 0.70) !important; }
+:root[data-theme='light'] .text-white\/25 {
+  color: rgb(15 23 42 / 0.25) !important;
+}
+:root[data-theme='light'] .text-white\/35 {
+  color: rgb(15 23 42 / 0.35) !important;
+}
+:root[data-theme='light'] .text-white\/40 {
+  color: rgb(15 23 42 / 0.4) !important;
+}
+:root[data-theme='light'] .text-white\/45 {
+  color: rgb(15 23 42 / 0.45) !important;
+}
+:root[data-theme='light'] .text-white\/55 {
+  color: rgb(15 23 42 / 0.55) !important;
+}
+:root[data-theme='light'] .text-white\/60 {
+  color: rgb(15 23 42 / 0.6) !important;
+}
+:root[data-theme='light'] .text-white\/70 {
+  color: rgb(15 23 42 / 0.7) !important;
+}
 
-:root[data-theme='light'] .bg-white\/\[0\.06\] { background-color: rgb(15 23 42 / 0.06) !important; }
-:root[data-theme='light'] .border-white\/\[0\.06\] { border-color: rgb(15 23 42 / 0.06) !important; }
-:root[data-theme='light'] .border-white\/15 { border-color: rgb(15 23 42 / 0.15) !important; }
+:root[data-theme='light'] .bg-white\/\[0\.06\] {
+  background-color: rgb(15 23 42 / 0.06) !important;
+}
+:root[data-theme='light'] .border-white\/\[0\.06\] {
+  border-color: rgb(15 23 42 / 0.06) !important;
+}
+:root[data-theme='light'] .border-white\/15 {
+  border-color: rgb(15 23 42 / 0.15) !important;
+}
 
-:root[data-theme='light'] .bg-ink-light\/40 { background-color: rgb(241 245 249 / 0.4) !important; }
+:root[data-theme='light'] .bg-ink-light\/40 {
+  background-color: rgb(241 245 249 / 0.4) !important;
+}
 
 /* Keep the dark-navy sidebar icons white in light mode */
-:root[data-theme='light'] .rr-app-sidebar .text-white\/25 { color: rgb(255 255 255 / 0.25) !important; }
-:root[data-theme='light'] .rr-app-sidebar .text-white\/35 { color: rgb(255 255 255 / 0.35) !important; }
-:root[data-theme='light'] .rr-app-sidebar .text-white\/40 { color: rgb(255 255 255 / 0.40) !important; }
-:root[data-theme='light'] .rr-app-sidebar .text-white\/45 { color: rgb(255 255 255 / 0.45) !important; }
-:root[data-theme='light'] .rr-app-sidebar .text-white\/55 { color: rgb(255 255 255 / 0.55) !important; }
-:root[data-theme='light'] .rr-app-sidebar .text-white\/60 { color: rgb(255 255 255 / 0.60) !important; }
-:root[data-theme='light'] .rr-app-sidebar .text-white\/70 { color: rgb(255 255 255 / 0.70) !important; }
+:root[data-theme='light'] .rr-app-sidebar .text-white\/25 {
+  color: rgb(255 255 255 / 0.25) !important;
+}
+:root[data-theme='light'] .rr-app-sidebar .text-white\/35 {
+  color: rgb(255 255 255 / 0.35) !important;
+}
+:root[data-theme='light'] .rr-app-sidebar .text-white\/40 {
+  color: rgb(255 255 255 / 0.4) !important;
+}
+:root[data-theme='light'] .rr-app-sidebar .text-white\/45 {
+  color: rgb(255 255 255 / 0.45) !important;
+}
+:root[data-theme='light'] .rr-app-sidebar .text-white\/55 {
+  color: rgb(255 255 255 / 0.55) !important;
+}
+:root[data-theme='light'] .rr-app-sidebar .text-white\/60 {
+  color: rgb(255 255 255 / 0.6) !important;
+}
+:root[data-theme='light'] .rr-app-sidebar .text-white\/70 {
+  color: rgb(255 255 255 / 0.7) !important;
+}

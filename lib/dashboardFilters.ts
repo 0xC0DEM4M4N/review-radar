@@ -58,11 +58,12 @@ export function filterPRs(
   selectedUsers: string[],
   searchQuery: string
 ): PR[] {
+  const selectedRepoSet = new Set(Array.from(selectedRepos).map((r) => r.toLowerCase()));
   let prs = allPRs.filter((pr) => {
     const repoUrl = pr.repository_url || pr.url;
     if (!repoUrl || typeof repoUrl !== 'string') return false;
     const repoName = getRepoFullNameFromUrl(repoUrl);
-    return selectedRepos.has(repoName);
+    return selectedRepoSet.has(repoName.toLowerCase());
   });
 
   if (currentFilter === 'owned') {

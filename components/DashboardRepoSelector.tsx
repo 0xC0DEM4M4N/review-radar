@@ -114,7 +114,9 @@ export default function DashboardRepoSelector({ savedRepos }: { savedRepos: stri
           </div>
           <div className="max-h-[240px] overflow-y-auto">
             {filteredRepos.map((repo) => {
-              const checked = selectedRepos.has(repo);
+              const checked = Array.from(selectedRepos).some(
+                (r) => r.toLowerCase() === repo.toLowerCase()
+              );
               return (
                 <label
                   key={repo}

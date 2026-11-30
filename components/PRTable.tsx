@@ -121,11 +121,19 @@ export default function PRTable({
   loading,
   variant = 'default',
   prData,
+  onLoadMore,
+  hasMoreData,
+  unfilteredCount,
+  loadingMore,
 }: {
   onOpenDrawer: (pr: PR) => void;
   loading?: boolean;
   variant?: 'default' | 'dashboard';
   prData?: PR[];
+  onLoadMore?: () => void;
+  hasMoreData?: boolean;
+  unfilteredCount?: number;
+  loadingMore?: boolean;
 }) {
   const pathname = usePathname();
   const {
@@ -164,18 +172,17 @@ export default function PRTable({
     details: '',
   };
 
-  const BATCH = 25;
-  const [visibleCount, setVisibleCount] = useState(BATCH);
-  const sentinelRef = useRef<HTMLTableRowElement | null>(null);
+
 
   const filteredPRs = useMemo(() => {
+    const selectedRepoSet = new Set(Array.from(selectedRepos).map((r) => r.toLowerCase()));
     let prs = prData
       ? [...prData]
       : allPRs.filter((pr) => {
           const repoUrl = pr.repository_url || pr.url;
           if (!repoUrl || typeof repoUrl !== 'string') return false;
           const repoName = getRepoFullNameFromUrl(repoUrl);
-          return selectedRepos.has(repoName);
+          return selectedRepoSet.has(repoName.toLowerCase());
         });
 
     if (currentFilter === 'owned') {
@@ -326,27 +333,42 @@ export default function PRTable({
     return prs;
   }, [allPRs, currentUser, currentFilter, currentSort, activeFilters, selectedRepos, searchQuery, selectedUsers, prData]);
 
-  useEffect(() => {
-    setVisibleCount(BATCH);
-  }, [filteredPRs.length]);
 
-  const displayPRs = useMemo(() => filteredPRs.slice(0, visibleCount), [filteredPRs, visibleCount]);
-  const hasMore = visibleCount < filteredPRs.length;
 
-  useEffect(() => {
-    if (!sentinelRef.current || !hasMore) return;
-    const el = sentinelRef.current;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          setVisibleCount((prev) => Math.min(filteredPRs.length, prev + BATCH));
-        }
-      },
-      { rootMargin: '200px' }
+  const allTableUsers = useMemo(() => {
+    const selectedRepoSet = new Set(Array.from(selectedRepos).map((r) => r.toLowerCase()));
+    const set = new Set<string>();
+    allPRs.forEach((pr) => {
+      const repo = getRepoFullNameFromUrl(pr.repository_url || pr.url || '');
+      if (selectedRepos.size > 0 && !selectedRepoSet.has(repo.toLowerCase())) return;
+      const login = pr.user?.login;
+      if (login) set.add(login);
+    });
+    return Array.from(set);
+  }, [allPRs, selectedRepos]);
+
+  const hasActiveFilters = useMemo(() => {
+    return (
+      currentFilter !== 'all' ||
+      activeFilters.label !== null ||
+      activeFilters.status !== null ||
+      activeFilters.author !== null ||
+      activeFilters.build !== null ||
+      searchQuery.trim().length > 0 ||
+      (selectedUsers.length > 0 && selectedUsers.length < allTableUsers.length)
     );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [filteredPRs.length, hasMore]);
+  }, [currentFilter, activeFilters, searchQuery, selectedUsers, allTableUsers.length]);
+
+  const clearAllFilters = useCallback(() => {
+    useAppStore.setState({
+      currentFilter: 'all',
+      selectedUsers: [...allTableUsers],
+      activeFilters: { label: null, status: null, author: null, build: null },
+      searchQuery: '',
+    });
+  }, [allTableUsers]);
+
+
 
   const renderCell = useCallback((pr: PR, key: ColumnKey) => {
     const authorLogin = pr.user?.login || tc('unknown');
@@ -369,9 +391,16 @@ export default function PRTable({
     ) : null;
     const reviewSummary = getReviewSummary(pr);
     const approvalCount = reviewSummary.approved || 0;
-    const commentCount = reviewSummary.commented || 0;
+    const commentCount = pr.comments?.length || 0;
     const approvalsDisplay = approvalCount > 0 ? <span>{approvalCount}</span> : <span className="rr-build-na">{t('build.na')}</span>;
-    const commentsDisplay = commentCount > 0 ? <span>{commentCount}</span> : <span className="rr-build-na">{t('build.na')}</span>;
+    const commentsDisplay = commentCount > 0 ? (
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14 7.5C14 10.5376 11.5376 13 8.5 13H8L3.5 15V13H3C2.17157 13 1.5 12.3284 1.5 11.5V4.5C1.5 3.67157 2.17157 3 3 3H13C13.8284 3 14.5 3.67157 14.5 4.5V7.5Z" />
+        </svg>
+        {commentCount}
+      </span>
+    ) : <span className="rr-build-na">{t('build.na')}</span>;
     const userActionKey = getUserAction(pr, currentUser);
     const userAction =
       userActionKey === 'approved' ? (
@@ -578,6 +607,25 @@ export default function PRTable({
   const startWidthRef = useRef(0);
   const thRefs = useRef<Record<string, HTMLTableCellElement | null>>({});
   const tableRef = useRef<HTMLTableElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!onLoadMore || !hasMoreData) return;
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && !loadingMore) {
+          onLoadMore();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [onLoadMore, hasMoreData, loadingMore]);
 
   const updateTableWidth = useCallback(() => {
     if (!tableRef.current) return;
@@ -714,13 +762,27 @@ export default function PRTable({
                 <div style={{ margin: '0 auto 16px', width: 48, height: 48, borderRadius: '50%', background: 'var(--cyan-dim)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <svg style={{ color: 'var(--cyan)' }} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
                 </div>
-                <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 13, color: 'var(--text-primary)', marginBottom: 6 }}>{t('noPRsTitle')}</p>
-                <p style={{ fontSize: 12, color: 'var(--muted-dim)' }}>{t('noPRsDescription')}</p>
+                <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 13, color: 'var(--text-primary)', marginBottom: 6 }}>
+                  {hasActiveFilters && (unfilteredCount ?? 0) > 0 ? t('noMatchingPRsTitle') : t('noPRsTitle')}
+                </p>
+                <p style={{ fontSize: 12, color: 'var(--muted-dim)', marginBottom: 12 }}>
+                  {hasActiveFilters && (unfilteredCount ?? 0) > 0
+                    ? t('noMatchingPRsDescription', { total: unfilteredCount ?? 0 })
+                    : t('noPRsDescription')}
+                </p>
+                {hasActiveFilters && (unfilteredCount ?? 0) > 0 && (
+                  <button
+                    onClick={clearAllFilters}
+                    className="rounded-full bg-cyan-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-cyan-700"
+                  >
+                    {t('clearFilters')}
+                  </button>
+                )}
               </td>
             </tr>
           ) : (
             <>
-              {displayPRs.map((pr) => {
+              {filteredPRs.map((pr) => {
                 const authorLogin = pr.user?.login || tc('unknown');
                 const isOwned = authorLogin === currentUser;
                 const repoUrl = pr.repository_url || pr.url || '';
@@ -748,16 +810,16 @@ export default function PRTable({
                   </tr>
                 );
               })}
-              {hasMore && (
-                <tr ref={sentinelRef}>
-                  <td colSpan={columnOrder.length} style={{ height: 1, padding: 0, border: 0 }} />
-                </tr>
-              )}
             </>
           )}
         </tbody>
       </table>
 
+        {loadingMore && (
+          <div style={{ padding: '16px 12px', textAlign: 'center' }}>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>Loading more…</span>
+          </div>
+        )}
       </div>{/* end rr-desktop-table */}
 
       {/* ── Mobile cards ── */}
@@ -778,11 +840,25 @@ export default function PRTable({
             <div style={{ margin: '0 auto 16px', width: 48, height: 48, borderRadius: '50%', background: 'var(--cyan-dim)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <svg style={{ color: 'var(--cyan)' }} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
             </div>
-            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 13, color: 'var(--text-primary)', marginBottom: 6 }}>{t('noPRsTitle')}</p>
-            <p style={{ fontSize: 12, color: 'var(--muted-dim)' }}>{t('noPRsDescription')}</p>
+            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 13, color: 'var(--text-primary)', marginBottom: 6 }}>
+              {hasActiveFilters && (unfilteredCount ?? 0) > 0 ? t('noMatchingPRsTitle') : t('noPRsTitle')}
+            </p>
+            <p style={{ fontSize: 12, color: 'var(--muted-dim)', marginBottom: 12 }}>
+              {hasActiveFilters && (unfilteredCount ?? 0) > 0
+                ? t('noMatchingPRsDescription', { total: unfilteredCount ?? 0 })
+                : t('noPRsDescription')}
+            </p>
+            {hasActiveFilters && (unfilteredCount ?? 0) > 0 && (
+              <button
+                onClick={clearAllFilters}
+                className="rounded-full bg-cyan-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-cyan-700"
+              >
+                {t('clearFilters')}
+              </button>
+            )}
           </div>
         ) : (
-          displayPRs.map((pr) => {
+          filteredPRs.map((pr) => {
             const repoUrl = pr.repository_url || pr.url || '';
             const repoName = getRepoNameFromUrl(repoUrl);
             const statusKey = getStatusKey(pr);
@@ -863,10 +939,14 @@ export default function PRTable({
             );
           })
         )}
-        {hasMore && (
-          <div ref={sentinelRef} style={{ height: 1 }} />
+        {loadingMore && (
+          <div style={{ padding: '16px 12px', textAlign: 'center' }}>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>Loading more…</span>
+          </div>
         )}
       </div>
+
+      {hasMoreData && <div ref={sentinelRef} style={{ height: 1 }} />}
 
     </div>
   );

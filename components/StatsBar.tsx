@@ -21,11 +21,12 @@ export default function StatsBar() {
   const t = useTranslations('components.statsbar');
 
   const visiblePRs = useMemo(() => {
+    const selectedRepoSet = new Set(Array.from(selectedRepos).map((r) => r.toLowerCase()));
     return allPRs.filter((pr) => {
       const repoUrl = pr.repository_url || pr.url;
       if (!repoUrl || typeof repoUrl !== 'string') return false;
       const repoName = getRepoFullNameFromUrl(repoUrl);
-      return selectedRepos.has(repoName);
+      return selectedRepoSet.has(repoName.toLowerCase());
     });
   }, [allPRs, selectedRepos]);
 

@@ -15,7 +15,15 @@ const ALLOWED_PATHS = [
   /^repos\/[^/]+\/[^/]+\/actions\/runs\/\d+\/jobs$/,
   /^search\/issues$/,
   /^user$/,
+  /^rate_limit$/,
 ];
+
+function forwardRateLimitHeaders(src: Headers, dest: Record<string, string>) {
+  for (const name of ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'X-RateLimit-Used']) {
+    const value = src.get(name);
+    if (value) dest[name] = value;
+  }
+}
 
 function isPathAllowed(path: string): boolean {
   const clean = path.split('?')[0];
@@ -133,6 +141,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     };
     const etag = githubRes.headers.get('ETag');
     if (etag) responseHeaders['ETag'] = etag;
+    const link = githubRes.headers.get('Link');
+    if (link) responseHeaders['Link'] = link;
+    forwardRateLimitHeaders(githubRes.headers, responseHeaders);
 
     return new Response(body, {
       status: githubRes.status,

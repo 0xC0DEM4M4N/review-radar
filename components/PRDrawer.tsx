@@ -27,7 +27,8 @@ function stripMediaFromHtml(html: string, mediaNotAvailable: string) {
 
 export default function PRDrawer({ pr, onClose }: { pr: PR | null; onClose: () => void }) {
   const [description, setDescription] = useState('');
-  const [commentsHtml, setCommentsHtml] = useState('');
+  const [reviewResponsesHtml, setReviewResponsesHtml] = useState('');
+  const [codeCommentsHtml, setCodeCommentsHtml] = useState('');
   const [displayPr, setDisplayPr] = useState<PR | null>(pr);
   const [open, setOpen] = useState(false);
   const t = useTranslations('components.prdrawer');
@@ -60,18 +61,21 @@ export default function PRDrawer({ pr, onClose }: { pr: PR | null; onClose: () =
     setDescription(stripMediaFromHtml(cleanDescHtml, tc('mediaNotAvailable')));
 
     const allComments: any[] = [];
+
     if (pr.reviews) {
       pr.reviews.forEach((review) => {
+        if (!review.body && review.state === 'COMMENTED') return;
         allComments.push({
           author: review.user?.login || t('unknownAuthor'),
           avatar: review.user?.avatar_url,
-          body: review.body || t('reviewState', { state: review.state }),
+          body: review.body || '',
           date: review.submitted_at || review.created_at,
           state: review.state,
           type: 'review',
         });
       });
     }
+
     if (pr.comments) {
       pr.comments.forEach((comment) => {
         allComments.push({
@@ -80,30 +84,88 @@ export default function PRDrawer({ pr, onClose }: { pr: PR | null; onClose: () =
           body: comment.body,
           date: comment.created_at,
           type: 'comment',
+          id: comment.id,
+          path: comment.path,
+          line: comment.line,
+          start_line: comment.start_line,
+          in_reply_to_id: comment.in_reply_to_id,
         });
       });
     }
     allComments.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-    const html = allComments.map((c) => {
+    const STATE_BG: Record<string, string> = {
+      APPROVED: 'rgba(34,197,94,0.07)',
+      CHANGES_REQUESTED: 'rgba(239,68,68,0.07)',
+      COMMENTED: 'rgba(245,158,11,0.07)',
+    };
+    const STATE_BADGE_BG: Record<string, string> = {
+      APPROVED: 'var(--green)',
+      CHANGES_REQUESTED: 'var(--red)',
+      COMMENTED: 'var(--amber)',
+    };
+
+    const renderEntry = (c: any) => {
       const date = new Date(c.date);
       const dateStr = date.toLocaleDateString(locale) + ' ' + date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-      const badge = c.type === 'review' ? `<span style="display:inline-block;margin-left:8px;padding:2px 8px;border-radius:4px;background:var(--green);color:var(--ink-light);font-size:10px;font-weight:bold;">${c.state}</span>` : '';
+      const badgeBg = c.type === 'review' && c.state ? STATE_BADGE_BG[c.state] || 'var(--green)' : '';
+      const badge = c.type === 'review' ? `<span style="display:inline-block;margin-left:8px;padding:2px 8px;border-radius:4px;background:${badgeBg};color:var(--ink-light);font-size:10px;font-weight:bold;">${c.state}</span>` : '';
       const rawBodyHtml = marked.parse(c.body || '') as string;
       const cleanBodyHtml = DOMPurify.sanitize(rawBodyHtml, { USE_PROFILES: { html: true } });
       const bodyHtml = stripMediaFromHtml(cleanBodyHtml, tc('mediaNotAvailable'));
+
+      const containerBg = c.type === 'review' && c.state ? STATE_BG[c.state] || '' : '';
+      const containerStyle = `border-radius:6px;padding:10px 12px;margin-bottom:12px;${containerBg ? `background:${containerBg};` : ''}border-left:2px solid ${c.type === 'review' && c.state ? (STATE_BADGE_BG[c.state] || 'var(--border-faint)') : 'var(--border-faint)'};`;
+
+      let fileLinkHtml = '';
+      if (c.path) {
+        const lineLabel = c.start_line != null ? `${c.start_line}-${c.line || c.start_line}` : (c.line != null ? `${c.line}` : '');
+        const href = c.id ? `${pr?.html_url}#discussion_r${c.id}` : '#';
+        const safePath = c.path.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        fileLinkHtml = `
+          <div style="margin-bottom:4px;">
+            <a href="${href}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-family:'Space Mono',monospace;color:var(--muted);text-decoration:none;display:inline-flex;align-items:center;gap:4px;" title="Open on GitHub">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 2L14 6L10 10" />
+                <path d="M2 14L14 14" />
+                <path d="M9 2L14 2L14 7" />
+              </svg>
+              ${safePath}${lineLabel ? `:${lineLabel}` : ''}
+            </a>
+          </div>`;
+      }
+
+      const replyIndicator = c.in_reply_to_id
+        ? `<div style="font-size:11px;color:var(--muted-dim);margin-bottom:4px;">↳ Reply to thread</div>`
+        : '';
+
       return `
-        <div style="border-left:2px solid var(--border-faint);padding-left:12px;margin-bottom:16px;">
+        <div style="${containerStyle}">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
             <span style="font-weight:600;color:var(--text-primary);font-size:13px;">${c.author}</span>
             <span style="font-size:11px;color:var(--muted);">${dateStr}</span>
             ${badge}
           </div>
-          <div class="prose pr-drawer-comments" style="color:var(--muted);">${bodyHtml}</div>
+          ${replyIndicator}
+          ${fileLinkHtml}
+          <div class="prose pr-drawer-comments" style="color:var(--muted);font-size:12px;">${bodyHtml}</div>
         </div>
       `;
-    }).join('');
-    setCommentsHtml(html || `<p style="color:var(--muted-dim);font-style:italic;">${tc('noCommentsYet')}</p>`);
+    };
+
+    const reviews = allComments.filter((c) => c.type === 'review');
+    const codeComments = allComments.filter((c) => c.type === 'comment');
+
+    setReviewResponsesHtml(
+      reviews.length > 0
+        ? `<div class="mb-4 text-xs font-semibold uppercase tracking-wide text-muted">Review Responses</div>${reviews.map(renderEntry).join('')}`
+        : ''
+    );
+    setCodeCommentsHtml(
+      codeComments.length > 0
+        ? `<div class="mb-4 text-xs font-semibold uppercase tracking-wide text-muted">Code Comments</div>${codeComments.map(renderEntry).join('')}`
+        : ''
+    );
   }, [pr, t, tc]);
 
   const breakdown = displayPr?.complexityBreakdown || (displayPr?.files ? computeComplexityBreakdown(displayPr.files) : null);
@@ -194,7 +256,11 @@ export default function PRDrawer({ pr, onClose }: { pr: PR | null; onClose: () =
         )}
 
         <div className="mb-6 text-sm text-muted leading-relaxed pr-drawer-desc prose" dangerouslySetInnerHTML={{ __html: description }} />
-        <div className="pr-drawer-comments" dangerouslySetInnerHTML={{ __html: commentsHtml }} />
+        {reviewResponsesHtml && <div className="pr-drawer-comments mb-6" dangerouslySetInnerHTML={{ __html: reviewResponsesHtml }} />}
+        {codeCommentsHtml && <div className="pr-drawer-comments mb-6" dangerouslySetInnerHTML={{ __html: codeCommentsHtml }} />}
+        {!reviewResponsesHtml && !codeCommentsHtml && (
+          <p style={{ color: 'var(--muted-dim)', fontStyle: 'italic' }}>{t('noComments')}</p>
+        )}
       </div>
       </div>
     </>

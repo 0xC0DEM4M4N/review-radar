@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useAppStore, PR, DEFAULT_COLUMNS, ColumnKey } from '@/lib/store';
-import { getRepoFullNameFromUrl } from '@/lib/utils';
+import { getRepoFullNameFromUrl, uniqueRepos } from '@/lib/utils';
 import { filterPRs } from '@/lib/dashboardFilters';
-import { usePRLoader } from '@/workers/usePRLoader';
+import { usePRLoader, type RepoPageState } from '@/workers/usePRLoader';
 import PRTable from '@/components/PRTable';
 import PRDrawer from '@/components/PRDrawer';
 import DashboardShell from '@/components/DashboardShell';
@@ -15,7 +15,7 @@ import DashboardSummaryBar from '@/components/DashboardSummaryBar';
 import GitHubOAuthButton from '@/components/GitHubOAuthButton';
 import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
-import { checkSession, isAuthErrorMessage } from '@/lib/apiClient';
+import { checkSession, isAuthErrorMessage, setWorkerRateLimit, setWorkerCallCounts, addWorkerApiCalls, setWorkerApiCalls } from '@/lib/apiClient';
 import { computeStats } from '@/lib/dashboardStats';
 
 export default function DashboardPage() {
@@ -28,8 +28,6 @@ export default function DashboardPage() {
     setCurrentUser,
     setSelectedRepos,
     setLastLoadedRepos,
-    currentSort,
-    setSort,
   } = store;
 
   const t = useTranslations('dashboard');
@@ -44,14 +42,20 @@ export default function DashboardPage() {
   const [savedRepos, setSavedRepos] = useState<string[]>([]);
   const hasAutoLoaded = useRef(false);
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isFirstRepoChangeRef = useRef(true);
 
-  const { load: loadPRsInWorker } = usePRLoader();
+  const { load: loadPRsInWorker, loadMore: loadMorePRsInWorker } = usePRLoader();
+  const lastWorkerApiCallsRef = useRef(0);
+
+  const [repoPageState, setRepoPageState] = useState<Record<string, RepoPageState>>({});
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const [lastRefreshAt, setLastRefreshAt] = useState<number | null>(null);
   const [timeAgo, setTimeAgo] = useState('');
   const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(false);
   const [apiCalls, setApiCalls] = useState(0);
   const [sessionChecked, setSessionChecked] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [debugEnabled, setDebugEnabled] = useState(false);
 
   // Restore cached PRs on mount so filters (users) are available immediately
@@ -87,6 +91,9 @@ export default function DashboardPage() {
           // Session cookie is gone/invalid — clear the persisted login flag so
           // no API calls are fired with a dead session.
           setCurrentUser(null);
+          if (session.error === 'token_rejected') {
+            setSessionError(session.message || 'GitHub rejected your token. It may be expired, revoked, or missing required scopes.');
+          }
         }
         setSessionChecked(true);
       })
@@ -118,13 +125,6 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Default sort by Updated desc
-  useEffect(() => {
-    if (currentSort.length === 0) {
-      setSort([{ column: 'updated', direction: 'desc' }]);
-    }
-  }, [currentSort.length, setSort]);
-
   useEffect(() => {
     setSavedRepos(JSON.parse(localStorage.getItem('github-repos') || '[]'));
     setDebugEnabled(typeof window !== 'undefined' && window.location.search.includes('debug=true'));
@@ -154,21 +154,34 @@ export default function DashboardPage() {
       if (!currentUser) return;
       if (!silent) setLoading(true);
 
-      const repos = Array.from(selectedRepos);
+      const repos = uniqueRepos(Array.from(selectedRepos));
       if (repos.length === 0) {
         if (!silent) setLoading(false);
         return;
       }
 
       const t0 = Date.now();
+      setRepoPageState({});
+      setLoadingMore(false);
+      lastWorkerApiCallsRef.current = 0;
+      setWorkerApiCalls(0);
 
       loadPRsInWorker(repos, {
         onProgress: (phase, current, total) => {
           setProgress({ phase, current, total });
         },
-        onResult: (prs, errors, user, complete, apiCalls) => {
+        onResult: (prs, errors, user, complete, apiCalls, pageState, callCounts, rateLimit) => {
           setCurrentUser(user);
-          if (apiCalls !== undefined) setApiCalls(apiCalls);
+          if (apiCalls !== undefined) {
+            setApiCalls(apiCalls);
+            const delta = apiCalls - lastWorkerApiCallsRef.current;
+            if (delta > 0) addWorkerApiCalls(delta);
+            lastWorkerApiCallsRef.current = apiCalls;
+            setWorkerApiCalls(apiCalls);
+          }
+          if (pageState) setRepoPageState(pageState);
+          if (rateLimit) setWorkerRateLimit(rateLimit);
+          if (callCounts) setWorkerCallCounts(callCounts);
 
           if (silent && prs.length === 0) {
             let hasCachedData = false;
@@ -185,7 +198,7 @@ export default function DashboardPage() {
             }
           }
 
-          if (!silent) setAllPRs(prs);
+          setAllPRs(prs);
 
           if (complete) {
             setProgress(null);
@@ -296,6 +309,57 @@ export default function DashboardPage() {
     [selectedRepos, setAllPRs, setCurrentUser, setLastLoadedRepos, showMsg, t, tc, loadPRsInWorker, currentUser]
   );
 
+  const loadMorePRs = useCallback(() => {
+    if (loadingMore) return;
+    const reposToLoad = uniqueRepos(Object.entries(repoPageState)
+      .filter(([, state]) => state.hasMore)
+      .map(([repo]) => repo))
+      .map((repo) => ({ repo, page: repoPageState[repo].nextPage }));
+    if (reposToLoad.length === 0) return;
+
+    setLoadingMore(true);
+    loadMorePRsInWorker(reposToLoad, {
+      onProgress: (phase, current, total) => {
+        setProgress({ phase, current, total });
+      },
+      onResult: (prs, errors, user, complete, apiCalls, pageState, callCounts, rateLimit) => {
+        setCurrentUser(user);
+        if (apiCalls !== undefined) {
+          setApiCalls(apiCalls);
+          const delta = apiCalls - lastWorkerApiCallsRef.current;
+          if (delta > 0) addWorkerApiCalls(delta);
+          lastWorkerApiCallsRef.current = apiCalls;
+          setWorkerApiCalls(apiCalls);
+        }
+        if (pageState) setRepoPageState(pageState);
+        if (rateLimit) setWorkerRateLimit(rateLimit);
+        if (callCounts) setWorkerCallCounts(callCounts);
+        setAllPRs(prs);
+
+        if (complete) {
+          setProgress(null);
+          setLoadingMore(false);
+        }
+
+        if (errors.length > 0) {
+          if (errors.some(isAuthErrorMessage)) setCurrentUser(null);
+          setTimeout(() => {
+            showMsg(
+              `Some repos failed to load more PRs:\n${errors.map((e) => `• ${e}`).join('\n')}`,
+              'error'
+            );
+          }, 100);
+        }
+      },
+      onError: (message) => {
+        setProgress(null);
+        setLoadingMore(false);
+        if (isAuthErrorMessage(message)) setCurrentUser(null);
+        showMsg(tc('errorWithMessage', { message }), 'error');
+      },
+    });
+  }, [repoPageState, loadingMore, loadMorePRsInWorker, setAllPRs, setCurrentUser, showMsg, tc]);
+
   const setupAutoRefresh = useCallback(() => {
     if (refreshTimerRef.current) {
       clearInterval(refreshTimerRef.current);
@@ -383,12 +447,39 @@ export default function DashboardPage() {
 
   const stats = useMemo(() => computeStats(filteredPRs, currentUser), [filteredPRs, currentUser]);
 
+  const unfilteredPRs = useMemo(() => {
+    if (selectedRepos.size === 0) return allPRs;
+    const selectedRepoSet = new Set(Array.from(selectedRepos).map((r) => r.toLowerCase()));
+    return allPRs.filter((pr) => {
+      const repo = getRepoFullNameFromUrl(pr.repository_url || pr.url || '');
+      return selectedRepoSet.has(repo.toLowerCase());
+    });
+  }, [allPRs, selectedRepos]);
+
+  const unfilteredCount = unfilteredPRs.length;
+
+  const hasMorePages = useMemo(
+    () => Object.values(repoPageState).some((state) => state.hasMore),
+    [repoPageState]
+  );
+
+  const remainingCount = useMemo(() => {
+    let total = 0;
+    let allKnown = true;
+    for (const state of Object.values(repoPageState)) {
+      if (state.totalAvailable == null) { allKnown = false; break; }
+      total += state.totalAvailable;
+    }
+    return allKnown ? Math.max(0, total - allPRs.length) : undefined;
+  }, [repoPageState, allPRs.length]);
+
   const allUsers = useMemo(() => {
+    const selectedRepoSet = new Set(Array.from(selectedRepos).map((r) => r.toLowerCase()));
     const set = new Set<string>();
     allPRs.forEach((pr) => {
       if (selectedRepos.size > 0) {
         const repo = getRepoFullNameFromUrl(pr.repository_url || pr.url || '');
-        if (!selectedRepos.has(repo)) return;
+        if (!selectedRepoSet.has(repo.toLowerCase())) return;
       }
       const login = pr.user?.login;
       if (login) set.add(login);
@@ -396,16 +487,36 @@ export default function DashboardPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [allPRs, selectedRepos]);
 
-  // Sync selectedUsers with the users from selected repos
+  // Clear filters whenever the selected repos change. Skip the initial mount
+  // so we don't wipe filters restored from the persisted store.
+  useEffect(() => {
+    if (isFirstRepoChangeRef.current) {
+      isFirstRepoChangeRef.current = false;
+      return;
+    }
+    useAppStore.setState({
+      currentFilter: 'all',
+      activeFilters: { label: null, status: null, author: null, build: null },
+      searchQuery: '',
+      selectedUsers: [],
+    });
+  }, [selectedRepos]);
+
+  // Auto-select every author on first load. If the persisted selection only
+  // contains users that no longer exist (e.g. from a previous session), reset
+  // it so the table doesn't stay empty. Otherwise preserve manual selections.
   useEffect(() => {
     const current = useAppStore.getState().selectedUsers;
-    if (current.length === 0 && allUsers.length > 0) {
+    if (allUsers.length === 0) return;
+
+    if (current.length === 0) {
       useAppStore.setState({ selectedUsers: [...allUsers] });
-    } else if (allUsers.length > 0) {
-      const valid = current.filter((u) => allUsers.includes(u));
-      if (valid.length !== current.length) {
-        useAppStore.setState({ selectedUsers: valid.length > 0 ? valid : [...allUsers] });
-      }
+      return;
+    }
+
+    const valid = current.filter((u) => allUsers.includes(u));
+    if (valid.length === 0) {
+      useAppStore.setState({ selectedUsers: [...allUsers] });
     }
   }, [allUsers]);
 
@@ -496,8 +607,8 @@ export default function DashboardPage() {
         {sessionChecked && !currentUser && (
           <div
             style={{
-              background: 'rgba(245,158,11,0.12)',
-              border: '1px solid rgba(245,158,11,0.25)',
+              background: sessionError ? 'rgba(220,38,38,0.08)' : 'rgba(245,158,11,0.12)',
+              border: sessionError ? '1px solid rgba(220,38,38,0.25)' : '1px solid rgba(245,158,11,0.25)',
               borderRadius: 8,
               padding: '12px 16px',
               marginBottom: 16,
@@ -506,7 +617,7 @@ export default function DashboardPage() {
               gap: 12,
               flexWrap: 'wrap',
               fontSize: 13,
-              color: 'var(--amber)',
+              color: sessionError ? '#dc2626' : 'var(--amber)',
             }}
           >
             <svg
@@ -525,11 +636,23 @@ export default function DashboardPage() {
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
             <span style={{ flex: 1 }}>
-              Not signed in — set a <strong>PAT</strong> in{' '}
-              <Link href={`/${locale}/settings`} style={{ textDecoration: 'underline', fontWeight: 600 }}>
-                Settings
-              </Link>{' '}
-              or sign in with GitHub to load PRs. Unauthenticated requests fail and waste your API quota.
+              {sessionError ? (
+                <>
+                  {sessionError} Go to{' '}
+                  <Link href={`/${locale}/settings`} style={{ textDecoration: 'underline', fontWeight: 600 }}>
+                    Settings
+                  </Link>{' '}
+                  to re-enter your PAT.
+                </>
+              ) : (
+                <>
+                  Not signed in — set a <strong>PAT</strong> in{' '}
+                  <Link href={`/${locale}/settings`} style={{ textDecoration: 'underline', fontWeight: 600 }}>
+                    Settings
+                  </Link>{' '}
+                  or sign in with GitHub to load PRs. Unauthenticated requests fail and waste your API quota.
+                </>
+              )}
             </span>
             <GitHubOAuthButton label="Log in with GitHub" className="text-xs py-1.5 px-3" />
           </div>
@@ -552,10 +675,14 @@ export default function DashboardPage() {
           loading={loading}
           variant="dashboard"
           prData={filteredPRs}
+          onLoadMore={loadMorePRs}
+          hasMoreData={hasMorePages}
+          unfilteredCount={unfilteredCount}
+          loadingMore={loadingMore}
         />
 
         {/* Fixed bottom summary bar */}
-        <DashboardSummaryBar prData={filteredPRs} />
+        <DashboardSummaryBar prData={filteredPRs} unfilteredPRs={unfilteredPRs} currentUser={currentUser} remainingCount={remainingCount} onLoadMore={loadMorePRs} hasMorePages={hasMorePages} />
 
         {/* Drawer */}
         <PRDrawer pr={drawerPR} onClose={() => setDrawerPR(null)} />

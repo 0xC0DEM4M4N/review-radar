@@ -1,6 +1,6 @@
 import type { PR } from './store';
 import { getRepoFullNameFromUrl } from './utils';
-import { proxyGitHub } from './apiClient';
+import { proxyGitHub, proxyGitHubWithHeaders } from './apiClient';
 import { computeComplexityBreakdown, computeEffort } from './complexity';
 
 const REPO_REGEX = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
@@ -23,6 +23,48 @@ export async function fetchReposPRs(repo: string): Promise<PR[]> {
   const data = await proxyGitHub(`repos/${owner}/${name}/pulls?state=open&per_page=100`);
   console.timeEnd(t);
   return data;
+}
+
+export async function fetchReposPRsPage(
+  repo: string,
+  page: number,
+  perPage = 40
+): Promise<PR[]> {
+  validateRepo(repo);
+  const [owner, name] = repo.trim().split('/');
+  const t = `      ⏱️ repo ${owner}/${name} page ${page}`;
+  console.time(t);
+  const data = await proxyGitHub(
+    `repos/${owner}/${name}/pulls?state=open&per_page=${perPage}&page=${page}`
+  );
+  console.timeEnd(t);
+  return data;
+}
+
+export async function fetchReposPRsPageWithTotal(
+  repo: string,
+  page: number,
+  perPage = 40
+): Promise<{ prs: PR[]; totalPages: number | null }> {
+  validateRepo(repo);
+  const [owner, name] = repo.trim().split('/');
+  const t = `      ⏱️ repo ${owner}/${name} page ${page}`;
+  console.time(t);
+  const { data, headers } = await proxyGitHubWithHeaders(
+    `repos/${owner}/${name}/pulls?state=open&per_page=${perPage}&page=${page}`
+  );
+  console.timeEnd(t);
+
+  let totalPages: number | null = null;
+  const link = headers.get('Link');
+  if (link) {
+    const lastMatch = link.match(/page=(\d+)>; rel="last"/);
+    if (lastMatch) {
+      totalPages = parseInt(lastMatch[1], 10);
+    }
+  }
+
+  return { prs: data, totalPages };
 }
 
 export async function fetchUserPRs(username: string): Promise<PR[]> {

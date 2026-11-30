@@ -692,6 +692,12 @@ export default function ReportsPage() {
       initialSelectionRef.current = false;
       return;
     }
+    useAppStore.setState({
+      currentFilter: 'all',
+      activeFilters: { label: null, status: null, author: null, build: null },
+      searchQuery: '',
+      selectedUsers: [],
+    });
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRepos]);

@@ -9,6 +9,19 @@ const PAT_REGEX = /^(ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]+)$/;
 // Shorter-lived sessions reduce the window of misuse if a cookie is stolen.
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
+function cookieOpts(context: PagesFunctionContext<Env>, maxAge?: number) {
+  // Allow local HTTP development (e.g. npm run dev) without breaking the
+  // session cookie. Production deployments should always be HTTPS.
+  const isSecure = context.request.url.startsWith('https:');
+  return {
+    httpOnly: true,
+    secure: isSecure,
+    sameSite: 'Strict',
+    path: '/',
+    maxAge,
+  };
+}
+
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const secret = context.env.SESSION_SECRET;
   if (!secret) {
@@ -38,13 +51,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   try {
     const encrypted = await encrypt(pat, secret);
-    const cookie = serializeCookie(COOKIE_NAME, encrypted, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'Strict',
-      path: '/',
-      maxAge: SESSION_MAX_AGE_SECONDS,
-    });
+    const cookie = serializeCookie(COOKIE_NAME, encrypted, cookieOpts(context, SESSION_MAX_AGE_SECONDS));
 
     return new Response(JSON.stringify({ ok: true }), {
       status: 200,
@@ -81,13 +88,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
   // Sliding expiration: re-issue the cookie so active users are not logged
   // out mid-use when the original Max-Age is reached.
-  const renewedCookie = serializeCookie(COOKIE_NAME, await encrypt(pat, secret), {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'Strict',
-    path: '/',
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
+  const renewedCookie = serializeCookie(COOKIE_NAME, await encrypt(pat, secret), cookieOpts(context, SESSION_MAX_AGE_SECONDS));
   const activeHeaders = { 'Content-Type': 'application/json', 'Set-Cookie': renewedCookie };
 
   // Verify the token is still valid with GitHub.
@@ -102,17 +103,19 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     if (userRes.status === 401) {
       // GitHub definitively rejected the token (expired/revoked) — kill the
       // cookie so no further calls are made with a dead token.
-      const clearedCookie = serializeCookie(COOKIE_NAME, '', {
-        httpOnly: true,
-        secure: true,
-        sameSite: 'Strict',
-        path: '/',
-        maxAge: 0,
-      });
-      return new Response(JSON.stringify({ active: false }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json', 'Set-Cookie': clearedCookie },
-      });
+      const clearedCookie = serializeCookie(COOKIE_NAME, '', cookieOpts(context, 0));
+      return new Response(
+        JSON.stringify({
+          active: false,
+          error: 'token_rejected',
+          message:
+            'GitHub rejected your token. It may be expired, revoked, missing required scopes (read:user and repo for classic PATs; account profile read for fine-grained PATs), or not authorized for your organization\'s SAML SSO.',
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', 'Set-Cookie': clearedCookie },
+        }
+      );
     }
     if (!userRes.ok) {
       // Transient GitHub issue (rate limit, 5xx) — the session cookie is
@@ -136,14 +139,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 };
 
-export const onRequestDelete: PagesFunction<Env> = async () => {
-  const cookie = serializeCookie(COOKIE_NAME, '', {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'Strict',
-    path: '/',
-    maxAge: 0,
-  });
+export const onRequestDelete: PagesFunction<Env> = async (context) => {
+  const cookie = serializeCookie(COOKIE_NAME, '', cookieOpts(context, 0));
 
   return new Response(JSON.stringify({ ok: true }), {
     status: 200,

@@ -5,7 +5,6 @@ node_modules/
 dist/
 out/
 build/
-.next/
 
 # System files
 .DS_Store
@@ -27,6 +26,8 @@ pnpm-debug.log*
 .kimi/
 .qodo/
 .next/
+.wranger/
+
 # Coverage reports
 coverage/
 
